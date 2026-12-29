@@ -62,6 +62,34 @@ int main(int,char**){
     finger(SDL_FINGERMOTION,3,500,380);
     finger(SDL_FINGERUP,3,500,380);
     assert(a.c.im.p!=original);
+    // Exercise the actual buttons and drag controls, including after touch zoom.
+    auto art=a.c.im.p;
+    assert(a.recent.size()==1);
+    const Color base[]={black,white,0xffe36b76,0xfff39b54,0xffefcb51,0xff55af87,
+        0xff59bad1,0xff346acf,0xff835dcc,0xffdf83b4,0xff91614c,0xff8993a3};
+    for(int i=0;i<12;i++){
+        click(1000+i%4*51,525+i/4*50);
+        assert(a.brush.ink==base[i]&&App::hsv(a.hue,a.sat,a.val)==base[i]);
+    }
+    assert(App::hsv(0,1,1)==0xffff0000);
+    assert(App::hsv(120,1,1)==0xff00ff00);
+    assert(App::hsv(240,1,1)==0xff0000ff);
+    finger(SDL_FINGERDOWN,4,990,300);
+    finger(SDL_FINGERMOTION,4,986,300);
+    finger(SDL_FINGERUP,4,986,300);
+    click(1185,136);assert(a.brush.ink==0xffff0000);
+    click(1150,95);assert(a.rgbMode);
+    click(999,143);assert(a.brush.ink==0xfffe0000);
+    click(1160,143);assert(a.brush.ink==0xffff0000);
+    click(1150,95);assert(!a.rgbMode);
+    click(1160,475);assert(a.palettePage==2);
+    click(1060,675);assert(a.favorites.size()==1);
+    a.favorites.clear();a.loadFavorites();assert(a.favorites.at(0)==0xffff0000);
+    click(1060,675);a.loadFavorites();assert(a.favorites.empty());
+    click(1080,475);click(1000,525);assert(a.brush.ink==black);
+    click(1000,475);assert(a.c.im.p==art);
+    click(850,35);assert(a.dark);
+    SDL_SaveBMP(screen,"dark.bmp");
     a.close();SDL_DestroyRenderer(a.ren);SDL_FreeSurface(screen);SDL_Quit();
     puts("PASS UI");
 }

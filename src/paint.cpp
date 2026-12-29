@@ -1,4 +1,4 @@
-// Paint 0.2 for Cxxdroid. Keep hp1.hpp ... hp7.hpp beside this file.
+// Paint 0.3 for Cxxdroid. Keep hp1.hpp ... hp7.hpp beside this file.
 #include <SDL2/SDL.h>
 #if __has_include(<SDL2/SDL_ttf.h>)
 #include <SDL2/SDL_ttf.h>
@@ -30,7 +30,7 @@ int main(int argc,char** argv){
                     case SDL_QUIT:run=false;break;
                     case SDL_APP_WILLENTERBACKGROUND:app.resetTouch();app.autosave();break;
                     case SDL_RENDER_DEVICE_RESET:
-                        SDL_DestroyTexture(app.tex);app.tex=nullptr;app.refresh=true;break;
+                        SDL_DestroyTexture(app.gradient);app.gradient=nullptr;SDL_DestroyTexture(app.tex);app.tex=nullptr;app.refresh=true;break;
                     case SDL_WINDOWEVENT:
                         if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)app.resetTouch();
                         app.refresh=true;break;
