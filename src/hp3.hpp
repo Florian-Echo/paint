@@ -8,7 +8,7 @@ struct Brush {
     void stamp(Canvas& c,int x,int y)const{
         for(int j=-radius;j<=radius;j++){
             int n=int(sqrt(radius*radius-j*j));
-            for(int i=-n;i<=n;i++)c.put(x+i,y+j,tool==Erase?white:ink,alpha);
+            for(int i=-n;i<=n;i++)c.put(x+i,y+j,tool==Erase?0u:ink,alpha);
         }
     }
     // Rasterize a round-ended segment by visiting only pixels near its axis.
@@ -27,7 +27,7 @@ struct Brush {
         double norm=double(dx)*dx+double(dy)*dy,inv=1.0/norm;
         int extent=int(ceil(radius*sqrt(norm)/dx))+1;
         int w=flip?c.im.h:c.im.w,h=flip?c.im.w:c.im.h;
-        Color col=tool==Erase?white:ink;
+        Color col=tool==Erase?0u:ink;
         for(int x=max(0,a.x-radius);x<=min(w-1,b.x+radius);x++){
             double center=a.y+double(clamp(x,a.x,b.x)-a.x)*dy/dx;
             int lo=max(0,int(floor(center))-extent),hi=min(h-1,int(ceil(center))+extent);

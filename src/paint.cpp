@@ -1,4 +1,4 @@
-// Paint 0.3 for Cxxdroid. Keep hp1.hpp ... hp7.hpp beside this file.
+// Paint 0.4 for Cxxdroid. Keep hp1.hpp ... hp8.hpp beside this file.
 #include <SDL2/SDL.h>
 #if __has_include(<SDL2/SDL_ttf.h>)
 #include <SDL2/SDL_ttf.h>
@@ -34,7 +34,25 @@ int main(int argc,char** argv){
                     case SDL_WINDOWEVENT:
                         if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)app.resetTouch();
                         app.refresh=true;break;
+                    case SDL_TEXTINPUT:
+                        if(app.menu==6){
+                            std::string add=e.text.text;
+                            if(app.layerName.size()+add.size()<=48&&add.find_first_of("\r\n")==std::string::npos)
+                                app.layerName+=add;
+                            app.refresh=true;
+                        }
+                        break;
                     case SDL_KEYDOWN:
+                        if(app.menu==6){
+                            auto key=e.key.keysym.sym;
+                            if(key==SDLK_BACKSPACE&&!app.layerName.empty()){
+                                size_t i=app.layerName.size()-1;
+                                while(i&&(app.layerName[i]&192)==128)--i;
+                                app.layerName.resize(i);app.refresh=true;
+                            }
+                            if(key==SDLK_RETURN||key==SDLK_ESCAPE||key==SDLK_AC_BACK)app.finishName(key==SDLK_RETURN);
+                            break;
+                        }
                         if(e.key.keysym.sym==SDLK_ESCAPE||e.key.keysym.sym==SDLK_AC_BACK){
                             if(app.menu){app.menu=0;app.refresh=true;}else run=false;
                         }

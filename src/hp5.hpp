@@ -47,12 +47,14 @@ inline void chunk(string& s,const string& name,const string& data){
 }
 inline string png(const Image& im){
     if(!zlibApi.pack)return {};
-    string raw;raw.reserve(im.h*(3*im.w+1));
+    bool rgba=any_of(im.p.begin(),im.p.end(),[](Color c){return (c>>24)!=255;});
+    string raw;raw.reserve(im.h*((rgba?4:3)*im.w+1));
     for(int y=0;y<im.h;y++){
         raw+=char(0);
         for(int x=0;x<im.w;x++){
             auto v=im.p[y*im.w+x];
             for(int k:{16,8,0})raw+=char(v>>k);
+            if(rgba)raw+=char(v>>24);
         }
     }
     unsigned long len=raw.size()+raw.size()/100+128;
@@ -61,7 +63,7 @@ inline string png(const Image& im){
     zip.resize(len);
     string out="\x89PNG\r\n\x1a\n",header;
     append32(header,im.w);append32(header,im.h);
-    header+=char(8);header+=char(2);header.append(3,0);
+    header+=char(8);header+=char(rgba?6:2);header.append(3,0);
     chunk(out,"IHDR",header);chunk(out,"IDAT",zip);chunk(out,"IEND","");
     return out;
 }
@@ -103,8 +105,8 @@ inline bool unpng(const string& in,Image& out){
         }
         for(int x=0;x<w;x++,p+=bpp){
             int alpha=bpp==4?p[3]:255;
-            Color color=0xff000000;
-            for(int k=0;k<3;k++)color|=(255-(255-p[k])*alpha/255)<<(16-8*k);
+            Color color=Color(alpha)<<24;
+            for(int k=0;k<3;k++)color|=Color(p[k])<<(16-8*k);
             im.at(x,y)=color;
         }
     }
@@ -130,7 +132,7 @@ inline string encode(const Image& im,const Brush* brush=nullptr){
     return code; // unpadded Base64
 }
 inline bool decode(const string& code,Image& out,Brush& brush){
-    if(code.size()>20*1024*1024)return false;
+    if(code.size()>21*1024*1024)return false;
     string s=code.substr(0,4);
     bool project=s=="PT1:";
     if(!project&&s!="IM1:")return false;

@@ -11,7 +11,7 @@
 #include <vector>
 namespace paint {
 using namespace std;
-using Color = uint32_t; // opaque ARGB
+using Color = uint32_t; // straight-alpha ARGB
 constexpr Color white=0xffffffffu, black=0xff172338u;
 inline bool valid(int w,int h){
     return w>0 && h>0 && w<=2560 && h<=2560 && w*h<=2560*1440;

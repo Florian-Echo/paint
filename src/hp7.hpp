@@ -1,5 +1,5 @@
 #pragma once
-#include "hp6.hpp"
+#include "hp8.hpp"
 #if __has_include(<SDL2/SDL_ttf.h>)
 #include <SDL2/SDL_ttf.h>
 #define PAINT_TTF 1
@@ -121,6 +121,70 @@ struct App {
             for(auto& p:screen)p.y-=i;
         }
     }
+    vector<Color> display;
+    string layerName;
+    void layerMenu(){
+        label({270,135,550,46},"Layers   "+to_string(c.layers.size())+" / "+to_string(c.limit()),fg);
+        for(int i=0;i<int(c.layers.size());i++){
+            auto& l=c.layers[i];
+            int y=190+(int(c.layers.size())-1-i)*49;
+            btn(267,y,196,l.name,200+i,i==c.active,44);
+            btn(469,y,68,l.visible?"On":"Off",210+i,l.visible,44);
+            btn(543,y,84,l.locked?"Locked":"Free",220+i,l.locked,44);
+        }
+        btn(646,190,136,"+ Layer",230,false,46);btn(790,190,140,"Duplicate",231,false,46);
+        btn(646,243,136,"Up",232,false,46);btn(790,243,140,"Down",233,false,46);
+        btn(646,296,136,"Rename",234,false,46);btn(790,296,140,"Delete",235,false,46);
+        btn(646,349,284,"Merge down",236,false,46);
+        label({647,406,282,43},"Opacity "+to_string((c.current().opacity*100+127)/255)+"%",fg);
+        btn(646,453,136,"- 5%",237,false,46);btn(790,453,140,"+ 5%",238,false,46);
+        label({646,512,284,64},status,fg);
+    }
+    void finishName(bool accept){
+        SDL_StopTextInput();
+        if(accept&&layerName.find_first_not_of(' ')!=string::npos){
+            c.current().name=layerName.substr(layerName.find_first_not_of(' '));mark();
+        }
+        menu=5;refresh=true;
+    }
+    void layerAction(int id){
+        if(id==199){menu=5;return;}
+        if(id==240||id==241){finishName(id==240);return;}
+        if(id==242){menu=5;return;}
+        if(id==243||id==244){
+            menu=5;
+            if(!c.drop(id==244)){status="Check locks / order";return;}
+            history=History();mark();return;
+        }
+        if(id<210){c.select(id-200);return;}
+        if(id<220){auto& l=c.layers[id-210];l.visible=!l.visible;}
+        else if(id<230){auto& l=c.layers[id-220];l.locked=!l.locked;}
+        else if(id==230||id==231){
+            if(!c.insert(id==231)){status="Layer limit reached";return;}
+            for(auto stack:{&history.back,&history.forward})
+                for(auto& change:*stack)if(change.layer>=c.active)++change.layer;
+        }else if(id<=233){
+            int to=c.active+(id==232?1:-1);
+            if(to<0||to>=int(c.layers.size()))return;
+            for(auto stack:{&history.back,&history.forward})for(auto& change:*stack){
+                if(change.layer==to)change.layer=c.active;
+                else if(change.layer==c.active)change.layer=to;
+            }
+            c.reorder(to);
+        }else if(id==234){
+            layerName=c.current().name;menu=6;SDL_StartTextInput();return;
+        }else if(id<=236){
+            if(c.current().locked||c.layers.size()==1||
+                (id==236&&(!c.active||!c.current().visible||c.layers[c.active-1].locked||!c.layers[c.active-1].visible))){
+                status="Check locks / order";return;
+            }
+            menu=7;pendingAction=id;return;
+        }else{
+            int percent=(c.current().opacity*100+127)/255;
+            c.current().opacity=(clamp(percent+(id==237?-5:5),0,100)*255+50)/100;
+        }
+        c.invalidate();mark();
+    }
     void render(){
         paper=dark?0xff293349:white;fg=dark?white:black;bg=dark?0xff121b2c:0xffedf1f8;
         color(bg);SDL_RenderClear(ren);buttons.clear();
@@ -133,14 +197,20 @@ struct App {
         if(!tex)status="Texture error";
         if(tex&&!c.dirty.empty()){
             auto b=c.dirty;SDL_Rect r{b.l,b.t,b.r-b.l+1,b.b-b.t+1};
-            if(SDL_UpdateTexture(tex,&r,&c.im.at(b.l,b.t),c.im.w*4)==0)c.dirty={};
+            display.resize(size_t(r.w)*r.h);
+            for(int j=0;j<r.h;j++)for(int i=0;i<r.w;i++){
+                int x=r.x+i,y=r.y+j;
+                Color bg=((x/20+y/20)&1)?0xffd4d9de:white;
+                display[j*r.w+i]=over(bg,c.composite(y*c.im.w+x));
+            }
+            if(SDL_UpdateTexture(tex,&r,display.data(),r.w*4)==0)c.dirty={};
             else status="Upload failed";
         }
         auto d=view();SDL_RenderSetClipRect(ren,&area);
         if(tex)SDL_RenderCopy(ren,tex,nullptr,&d);
         preview(d);
         SDL_RenderSetClipRect(ren,nullptr);
-        label({6,8,104,52},"PAINT",dark?white:accent);
+        btn(6,10,102,"Layers "+to_string(c.active+1),199,true);
         btn(114,10,90,"New",10);btn(210,10,90,"Files",11);
         btn(306,10,90,"Code",12);btn(410,10,80,"Undo",13);
         btn(496,10,80,"Redo",14);btn(590,10,56,"-",15);
@@ -154,7 +224,18 @@ struct App {
             buttons.clear();
             rect({252,124,696,478},dark?0xff192236:0xffe7ecf5);
             btn(842,137,88,"Close",19);
-            if(menu==1){
+            if(menu==5)layerMenu();
+            else if(menu==6){
+                label({285,205,630,55},"Rename layer",fg);
+                rect({290,275,620,65},paper);
+                label({290,275,620,65},layerName+"_",fg);
+                btn(285,380,180,"Clear",245);btn(485,380,180,"Cancel",241);
+                btn(685,380,180,"Save",240,true);
+            }else if(menu==7){
+                label({270,208,660,56},pendingAction==235?"Delete this layer?":"Merge into the layer below?",fg);
+                label({270,277,660,56},"This also clears undo history.",fg);
+                btn(315,393,240,"Cancel",242);btn(630,393,240,"Confirm",pendingAction==235?243:244,true);
+            }else if(menu==1){
                 label({280,138,500,48},"New canvas",fg);
                 for(int i=0;i<3;i++)btn(279+i*215,204,207,vector<string>{"1280 x 800","1920 x 1080","2560 x 1440"}[i],20+i);
                 btn(290,292,80,"-64",23);btn(830,292,80,"+64",24);
@@ -194,7 +275,7 @@ struct App {
     }
     void autosave(){
         if(!autoPending||down)return;
-        bool saved=saveFile(dir+"Paint-auto.paint",encode(c.im,&brush));
+        bool saved=saveFile(dir+"Paint-auto.paint",projectCode(c,brush));
         status=saved?"Autosaved":"Autosave failed";
         autoPending=false;refresh=true;
     }
@@ -202,7 +283,10 @@ struct App {
         if(id<8){brush.tool=Tool(id);return;}
         if(id==10||id==11||id==12){menu=id-9;return;}
         if(id==13||id==14){
-            if(!(id==13?history.back:history.forward).empty()){
+            auto& stack=id==13?history.back:history.forward;
+            if(!stack.empty()){
+                auto& l=c.layers[stack.back().layer];
+                if(l.locked||!l.visible){status="Show / unlock layer";return;}
                 history.step(c,id==14);mark();
             }
             return;
@@ -236,28 +320,33 @@ struct App {
         }
         menu=0;
         if(saving){
-            bool ok=id==36?bmp(path,c.im,true):
-                saveFile(path,id==35?png(c.im):encode(c.im,id==34?&brush:nullptr));
+            bool ok=false;
+            if(id==34)ok=saveFile(path,projectCode(c,brush));
+            else{
+                auto flat=c.flatten(id==36);
+                ok=id==36?bmp(path,flat,true):saveFile(path,id==35?png(flat):encode(flat));
+            }
             if(ok&&id==34)edited=false;
             status=ok?"Saved slot "+to_string(slot):"Save failed";return;
         }
         if(copying){
-            auto s=encode(c.im,id==41?&brush:nullptr);
+            auto s=id==41?projectCode(c,brush):encode(c.flatten());
             if(s.size()>400000){status="Too long - use file";return;}
             status=!s.empty()&&SDL_SetClipboardText(s.c_str())==0?"Copied":"Copy failed";return;
         }
-        Image im(1,1);
+        Image im(1,1);Canvas incoming(Image(1,1));
         bool ok=false;
         if(id==28){im=Image(newW,newH);ok=true;}
         if(id==39)ok=bmp(path,im,false);
         if(id==38)ok=unpng(readFile(path),im);
-        if(id==37||id==33||id==44)ok=decode(readFile(path),im,brush);
+        if(id==37||id==33||id==44)ok=loadProject(readProject(path),incoming,brush);
         if(id==42){
             char* s=SDL_GetClipboardText();
-            if(s){if(strlen(s)<=20*1024*1024)ok=decode(s,im,brush);SDL_free(s);}
+            if(s){if(strlen(s)<=20*1024*1024)ok=loadProject(s,incoming,brush);SDL_free(s);}
         }
         if(!ok){status="Cannot open / invalid";return;}
-        history=History();c=Canvas(move(im));
+        history=History();
+        if(id==28||id==39||id==38)c=Canvas(move(im));else c=move(incoming);
         SDL_DestroyTexture(tex);tex=nullptr;
         action(16);edited=id!=37&&id!=28;autoPending=false;
         status=id==28?"New canvas":"Opened";
@@ -430,7 +519,7 @@ struct App {
     void drawButton(const Button& b){
         auto r=b.r;
         rect(r,b.bg);
-        if(b.action>=100){
+        if(b.action>=100&&b.action<112){
             if(b.bg==brush.ink){
                 for(int j=1;j<=4;j++){
                     SDL_Rect edge{r.x+j,r.y+j,r.w-j*2,r.h-j*2};
@@ -471,7 +560,10 @@ struct App {
         refresh=true;
         SDL_Point pt{x,y};
         for(auto& b:buttons)if(SDL_PointInRect(&pt,&b.r)){
-            if(b.action>=100)selectInk(b.bg);
+            if(b.action==245)layerName.clear();
+            else if(b.action>=199)layerAction(b.action);
+            else if(b.action==19&&menu==6)finishName(false);
+            else if(b.action>=100)selectInk(b.bg);
             else if(b.action>=60)paletteAction(b.action);
             else action(b.action);
             return;
@@ -487,7 +579,10 @@ struct App {
         auto d=view();
         if(!SDL_PointInRect(&pt,&area)||!SDL_PointInRect(&pt,&d))return;
         last=anchor=pixel(x,y);mouse={x,y};
-        if(brush.tool==Pick){brush.ink=c.im.at(last.x,last.y);brush.tool=Pen;return;}
+        if(brush.tool==Pick){brush.ink=over(white,c.composite(last.y*c.im.w+last.x));brush.tool=Pen;return;}
+        if(brush.tool!=Pan&&(c.current().locked||!c.current().visible||!c.current().opacity)){
+            status="Check active layer";return;
+        }
         if(brush.tool==Fill){brush.flood(c,last);rememberInk();history.commit(c);mark();return;}
         down=true;
         if(brush.tool==Pen||brush.tool==Erase)brush.stamp(c,last.x,last.y);

@@ -4,7 +4,7 @@ namespace paint {
 inline string readFile(const string& path){
     ifstream in(path,ios::binary|ios::ate);
     auto n=in.tellg();
-    if(n<=0||n>20*1024*1024)return {};
+    if(n<=0||n>21*1024*1024)return {};
     string data(size_t(n),0);
     in.seekg(0);
     if(!in.read(data.data(),n))return {};
