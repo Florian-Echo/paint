@@ -2,6 +2,146 @@
 
 C++17，SDL2，离线多图层绘画。SDL_ttf 可选，无法读取字体时使用内置小字。PNG、工程与分享码在运行时加载系统 zlib。若提示 No zlib，仍可使用 BMP。无需安装独立 APK。
 
+## 快速指南（每次更新先看这里）
+
+当前版本：**v0.5** · 工程存储版本：**PT3**。
+每次发布新版本时同步更新本节的版本号、目录结构、下载文件清单（注明新增或修改项）、安装与测试步骤以及工程格式升级方式。后文保留详细功能说明。
+
+### 1. 获取最新版 README
+
+从平板终端平时能看到 Download 的起始目录执行（后续下载命令也从这个目录开始）：
+
+```sh
+mkdir -p Download &&
+curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/README.md" -o Download/README.md.tmp &&
+mv Download/README.md.tmp Download/README.md
+```
+
+之后查看下载好的 README.md 即可了解最新版需要下载哪些文件。
+
+### 2. 仓库目录和文件用途
+
+main 是 GitHub 的分支名，src 等是该分支里的目录。
+
+```text
+paint (main)
+├── README.md
+├── src/
+│   ├── paint.cpp
+│   ├── hp1.hpp
+│   ├── hp2.hpp
+│   ├── hp3.hpp
+│   ├── hp4.hpp
+│   ├── hp5.hpp
+│   ├── hp6.hpp
+│   ├── hp7.hpp
+│   ├── hp8.hpp
+│   └── hp9.hpp
+├── tools/
+│   └── paint_upgrade.cpp
+├── tests/
+│   ├── core.cpp
+│   ├── ui.cpp
+│   ├── layers.cpp
+│   ├── tiles.cpp
+│   └── selection.cpp
+└── experiments/
+    └── multi_cpp/
+        ├── main.cpp
+        └── helper.cpp
+```
+
+| 目录 / 文件 | 作用 | 平板正常使用是否需要 |
+| --- | --- | --- |
+| README.md | 下载、更新、测试及操作手册 | 建议 |
+| src/paint.cpp | 正式程序入口 | 必须 |
+| src/hp1.hpp 至 hp9.hpp | 基础类型、画布、笔刷、撤销、编码、文件读写、界面、存档、选区 | 必须，全部放在主文件旁边 |
+| tools/paint_upgrade.cpp | 独立的旧工程升级工具 | 仅升级旧作品时需要 |
+| tests/ | 自动化功能回归测试 | 不需要 |
+| experiments/multi_cpp/ | 原来的 Cxxdroid 多文件协作测试 | 不需要 |
+
+### 3. 下载、更新与启动正式程序
+
+v0.5 需要完整的 10 个源码文件（新增 hp9.hpp）。首次安装或从任意旧版更新均可执行：
+
+```sh
+mkdir -p Download/paint && cd Download/paint &&
+for f in paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || break
+done
+```
+
+1. 更新之前退出 Paint，备份重要画作、源码和 Paint-colors.txt。
+2. 确认下载过程没有报错，检查 paint.cpp 与 hp1.hpp 至 hp9.hpp 是否齐全。如果有下载失败，重新执行完整下载命令，确保所有源码来自当前版本。
+3. 将 Download/paint 中这 10 个文件统一放入之前已经验证可运行的 Cxxdroid 项目目录，同一层级即可。下载目录与实际 Cxxdroid 项目目录可以不同。
+4. 只打开 paint.cpp，然后编译运行。建议横屏。平板日常使用无需下载 tests、experiments 或转换工具。
+
+### 4. 旧画作升级（按需执行）
+
+当前 Paint 只加载 PT3 工程和 IM1 图片码。有 PT1 或 PT2 工程时，使用独立转换工具。
+
+从终端起始目录单独下载：
+
+```sh
+mkdir -p Download/paint_upgrade && cd Download/paint_upgrade &&
+curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tools/paint_upgrade.cpp" -o paint_upgrade.cpp &&
+for f in hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || break
+done
+```
+
+- 将转换工具和这 8 个头文件放在另一个 Cxxdroid 项目内，打开 paint_upgrade.cpp 运行。
+- 按提示输入旧 .paint 文件或其所在文件夹的路径。工具通过文件内部标识识别版本，支持批量升级并保留原件。
+- 输出文件为 原名.pt3.paint。将成功转换的副本放进 Paint 的 Files 面板显示的目录，改名为未占用的 Paint-N.paint（N 为 1 至 99），选择对应槽位打开。
+- 原有图层保留为位图。新建 Stroke layer 后绘制的新笔画具备独立编辑能力。
+
+| 文件 / 内部标识 | 保存内容 |
+| --- | --- |
+| .paint / PT1 | 旧版单层位图工程 |
+| .paint / PT2 | 旧版多图层位图工程 |
+| .paint / PT3 | 当前多图层工程，包括独立笔画 |
+| .txt / IM1 | 图片分享码，用于恢复合成图片 |
+| .png、.bmp | 普通图片 |
+| Paint-auto.paint | 自动保存的工程 |
+| Paint-colors.txt | 收藏颜色 |
+
+PT1、PT2、PT3 是文件内部版本标识，工程文件统一使用 .paint 后缀。画作与设置保存在 Files 面板显示的实际目录，与源码目录分开管理。
+
+### 5. 平板功能测试（v0.5）
+
+建议使用新的空白画布和空闲的保存槽进行测试，以免覆盖已有作品。
+
+| 测试项目 | 操作步骤 | 预期结果 |
+| --- | --- | --- |
+| 启动与绘画 | 运行 paint.cpp，使用 Pen、Eraser、Fill、Pick | 正常启动、绘画、擦除、填充及取色 |
+| 缩放与图形 | 双指缩放、平移；拖动较大的 Line、Rect、Oval | 画布正常缩放移动，拖动时流畅显示预览 |
+| 撤回性能 | 绘制短笔画、长对角线，再反复 Undo / Redo | 图像正确恢复，短笔画刷新无明显延迟为目标 |
+| 调色与笔刷 | 试用 HSV / RGB 和 Brush 的 Round、Soft、Pencil、Marker | 颜色、半径及不透明度设置生效 |
+| 图层 | 新增普通层，测试隐藏、锁定、顺序、透明度 | 各图层独立显示与编辑 |
+| 完整笔画选择 | Layers → + Stroke layer，画两条交叉线；Select → Rectangle，在 Touch 模式下框住一条线的露出部分 | 选中整条笔画；再次打开 Select → Move 后拖动，另一条线保持完整 |
+| 选区与变换 | 测试 Rectangle、Ellipse、Lasso、Rotate、Flip、Scale、Copy、Cut、Paste、Delete，并撤销、重做 | 像素图层仅编辑区域内像素，笔画图层编辑完整笔画 |
+| 工程与图片码 | 保存到空槽后重新打开 PT3 工程，再生成 IM1 图片码并恢复 | 工程保留图层与笔画，图片码还原合成图 |
+| 旧工程升级（如有） | 用独立工具升级 PT1 / PT2，再打开 PT3 副本 | 原始文件仍在，旧画作及图层信息正确保留 |
+
+v0.5 已通过桌面自动化测试及 PT1 / PT2 转换校验，平板实测尚待完成。若遇到问题，记录功能、操作步骤、报错或卡顿表现即可。桌面开发者测试命令仍见文末。
+
+### 6. 后续增量编译环境测试（v0.6 计划，暂不影响使用）
+
+方便时可查看 Cxxdroid 的 Samples / Projects 是否有 CMakeLists.txt 示例，也可在终端运行：
+
+```sh
+command -v cmake
+command -v make
+command -v ninja
+command -v clang++
+```
+
+记录输出即可。如果没有输出，可能是该工具没有加入终端 PATH，需要结合 Cxxdroid 的项目示例进一步判断。目前正式版仍按上面的 10 文件方式下载运行，CMake 构建和目标文件复用尚未完成平板验证。
+
+---
+
 ## 下载和启动
 
 从平时能看到 Download 的终端起始目录运行。更新前请备份自己改动的源码。
