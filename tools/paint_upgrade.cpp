@@ -6,6 +6,7 @@
 #include "../src/hp8.hpp"
 #endif
 #include <iostream>
+#include <cerrno>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -14,24 +15,48 @@ using namespace paint;
 static bool upgrade(const string& file){
     auto input=readProject(file);
     Brush b;Canvas c(Image(1,1));
-    if(input.compare(0,4,"PT1:")&&input.compare(0,4,"PT2:")){
+    string version=input.substr(0,4);
+    bool loaded=false;
+    if(version=="PT3:"){
+        if(!loadProject(input,c,b)){cerr<<"Invalid PT3: "<<file<<"\n";return false;}
+        cout<<"Already PT3: "<<file<<"\n";return true;
+    }
+    if(version=="PT2:")loaded=loadPlanes(input,c,b,false);
+    else if(version=="PT1:"){
+        Image image(1,1);
+        loaded=decode(input,image,b);
+        if(loaded)c=Canvas(move(image));
+    }else{
         cerr<<"Unknown or unreadable: "<<file<<"\n";return false;
     }
-    if(!loadProject(input,c,b)){cerr<<"Invalid: "<<file<<"\n";return false;}
-    if(input.compare(0,4,"PT2:")==0){cout<<"Already PT2: "<<file<<"\n";return true;}
+    if(!loaded){cerr<<"Invalid "<<version<<" "<<file<<"\n";return false;}
+    string().swap(input);
     auto data=projectCode(c,b);
-    Brush check;Canvas test(Image(1,1));
     auto verify=[&](const string& bytes){
-        return loadProject(bytes,test,check)&&test.layers.size()==1&&test.im.w==c.im.w&&
-          test.im.h==c.im.h&&test.im.p==c.im.p&&check.ink==b.ink&&check.radius==b.radius&&check.alpha==b.alpha;
+        Brush check;Canvas test(Image(1,1));
+        if(!loadProject(bytes,test,check)||test.layers.size()!=c.layers.size()||
+           test.im.w!=c.im.w||test.im.h!=c.im.h||test.active!=c.active||
+           check.ink!=b.ink||check.radius!=b.radius||check.alpha!=b.alpha)return false;
+        for(size_t i=0;i<c.layers.size();i++){
+            auto& a=c.layers[i];auto& b=test.layers[i];
+            if(a.name!=b.name||a.visible!=b.visible||a.locked!=b.locked||
+               a.opacity!=b.opacity||b.strokes||c.pixels(i)!=test.pixels(i))return false;
+        }
+        return true;
     };
     if(!verify(data)){cerr<<"Verification failed: "<<file<<"\n";return false;}
-    string out=file.substr(0,file.size()-6)+".pt2.paint";
+    string out=file.substr(0,file.size()-6)+".pt3.paint";
     int fd=open(out.c_str(),O_WRONLY|O_CREAT|O_EXCL,0600);
-    if(fd<0){cerr<<"Skipped existing or unwritable: "<<out<<"\n";return false;}
+    if(fd<0){
+        if(errno==EEXIST&&verify(readProject(out))){
+            cout<<"Verified existing: "<<out<<"\n";return true;
+        }
+        cerr<<"Existing or unwritable: "<<out<<"\n";return false;
+    }
     size_t pos=0;
     while(pos<data.size()){
         auto n=write(fd,data.data()+pos,data.size()-pos);
+        if(n<0&&errno==EINTR)continue;
         if(n<=0)break;
         pos+=size_t(n);
     }

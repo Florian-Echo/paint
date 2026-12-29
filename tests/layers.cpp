@@ -7,7 +7,7 @@ int main(int,char**){
     auto legacy=encode(c.im,&b);
     assert(saveFile("legacy.paint",legacy));
     Canvas v(Image(1,1));Brush q;
-    assert(loadProject(legacy,v,q)&&v.im.p==c.im.p&&q.ink==b.ink);
+    assert(!loadProject(legacy,v,q)); // The standalone upgrader owns legacy project versions.
     assert(c.insert(false));c.current().name="Blue sky";
     b.stamp(c,30,20);h.commit(c);
     assert(c.im.at(30,20)==0x7b4677aa);

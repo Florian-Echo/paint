@@ -5,14 +5,20 @@ struct Brush {
     Tool tool=Pen;
     int radius=4,alpha=255;
     Color ink=black;
-    void stamp(Canvas& c,int x,int y)const{
+    BrushTip tip=Round;
+    bool soft()const{return tip==Soft&&tool!=Erase&&radius>0;}
+    int strength(double distanceSquared)const{
+        if(!soft())return alpha;
+        return max(0,int(lround(alpha*(1-sqrt(distanceSquared)/(radius+0.5)))));
+    }
+    template<class Surface> void stamp(Surface& c,int x,int y)const{
         for(int j=-radius;j<=radius;j++){
             int n=int(sqrt(radius*radius-j*j));
-            for(int i=-n;i<=n;i++)c.put(x+i,y+j,tool==Erase?0u:ink,alpha);
+            for(int i=-n;i<=n;i++)c.put(x+i,y+j,tool==Erase?0u:ink,strength(i*i+j*j),soft());
         }
     }
     // Rasterize a round-ended segment by visiting only pixels near its axis.
-    void line(Canvas& c,Point a,Point b)const{
+    template<class Surface> void line(Surface& c,Point a,Point b)const{
         int vx=b.x-a.x,vy=b.y-a.y;
         if(radius==0){
             int n=max({abs(vx),abs(vy),1});
@@ -35,7 +41,7 @@ struct Brush {
                 double u=x-a.x,v=y-a.y,t=clamp((u*dx+v*dy)*inv,0.0,1.0);
                 double ex=u-t*dx,ey=v-t*dy;
                 if(ex*ex+ey*ey<=radius*radius+1e-8)
-                    c.put(flip?y:x,flip?x:y,col,alpha);
+                    c.put(flip?y:x,flip?x:y,col,strength(ex*ex+ey*ey),soft());
             }
         }
     }
@@ -75,4 +81,19 @@ struct Brush {
         }
     }
 };
+template<class Surface> void drawStroke(Surface& canvas,const Stroke& s){
+    Brush b;b.radius=s.radius;b.alpha=s.alpha;b.ink=s.ink;b.tip=s.tip;
+    auto p=s.points.front();
+    b.stamp(canvas,p.x,p.y);
+    for(size_t i=1;i<s.points.size();i++)b.line(canvas,s.points[i-1],s.points[i]);
+}
+inline Image renderStrokes(int w,int h,const Strokes& strokes){
+    Image blank(w,h);fill(blank.p.begin(),blank.p.end(),0);
+    Canvas scratch(move(blank));
+    for(auto& stroke:strokes){
+        drawStroke(scratch,*stroke);
+        scratch.endPixels();
+    }
+    return move(scratch.im);
+}
 }

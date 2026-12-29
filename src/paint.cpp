@@ -1,4 +1,4 @@
-// Paint 0.4.1 for Cxxdroid. Keep hp1.hpp ... hp8.hpp beside this file.
+// Paint 0.5 for Cxxdroid. Keep hp1.hpp ... hp9.hpp beside this file.
 #include <SDL2/SDL.h>
 #if __has_include(<SDL2/SDL_ttf.h>)
 #include <SDL2/SDL_ttf.h>

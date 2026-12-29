@@ -1,5 +1,5 @@
 #pragma once
-#include "hp8.hpp"
+#include "hp9.hpp"
 #if __has_include(<SDL2/SDL_ttf.h>)
 #include <SDL2/SDL_ttf.h>
 #define PAINT_TTF 1
@@ -123,12 +123,206 @@ struct App {
     }
     vector<Color> display;
     string layerName;
+    bool selecting=false,dragSelection=false,insideSelection=false;
+    SelectShape selectionShape=SelectBox;
+    vector<Point> path;
+    Mask mask;
+    vector<size_t> selected;
+    PixelClip pixelClipboard;
+    Strokes strokeClipboard;
+    void clearSelection(){
+        mask={};selected.clear();path.clear();dragSelection=false;
+    }
+    bool hasSelection()const{
+        return c.layers[c.active].strokes?!selected.empty():!mask.bits.empty();
+    }
+    void selectionPanel(){
+        bool editable=bool(c.current().strokes);
+        label({270,137,550,48},editable?"Select strokes":"Select pixels",fg);
+        btn(272,191,155,"Rectangle",121,selectionShape==SelectBox);
+        btn(432,191,155,"Ellipse",122,selectionShape==SelectEllipse);
+        btn(592,191,155,"Lasso",123,selectionShape==SelectLasso);
+        if(editable)btn(752,191,176,insideSelection?"Inside":"Touch",124,insideSelection);
+        btn(272,255,155,"Move",125,hasSelection());
+        btn(432,255,155,"Rotate 90",126);
+        btn(592,255,155,"Flip H",127);
+        btn(752,255,176,"Flip V",128);
+        btn(272,319,155,"Scale 2x",129);
+        btn(432,319,155,"Scale 0.5x",130);
+        btn(592,319,155,"Copy",131);
+        btn(752,319,176,"Cut",132);
+        btn(272,383,155,"Paste",133);
+        btn(432,383,155,"Delete",134);
+        btn(592,383,155,"Deselect",135);
+        if(editable)btn(752,383,176,"Apply brush",136);
+        label({270,455,656,42},editable?"Tap a stroke or drag to select":"Drag on the active layer",fg);
+    }
+    void selectRegion(){
+        bool tap=anchor.x==last.x&&anchor.y==last.y&&path.size()<=1;
+        auto m=selectionMask(tap?SelectBox:selectionShape,anchor,last,path);
+        if(c.current().strokes){
+            if(tap){
+                Point a{max(0,last.x-3),max(0,last.y-3)};
+                Point b{min(c.im.w-1,last.x+3),min(c.im.h-1,last.y+3)};
+                m=selectionMask(SelectBox,a,b,{});
+            }
+            selected=selectStrokes(c,m,insideSelection&&!tap,tap);
+            status=to_string(selected.size())+" strokes selected";
+        }else{
+            if(m.empty())m={};
+            mask=move(m);
+            status=hasSelection()?"Pixels selected":"No pixels selected";
+        }
+    }
+    void selectionPreview(SDL_Rect viewRect){
+        if(!selecting)return;
+        SDL_Rect clip;
+        if(!SDL_IntersectRect(&viewRect,&area,&clip))return;
+        SDL_RenderSetClipRect(ren,&clip);
+        auto screen=[&](Point p){
+            return SDL_Point{viewRect.x+int(double(p.x)*viewRect.w/c.im.w),
+                             viewRect.y+int(double(p.y)*viewRect.h/c.im.h)};
+        };
+        auto outline=[&](const vector<Point>& points){
+            vector<SDL_Point> vertices;
+            vertices.reserve(points.size());
+            for(auto p:points)vertices.push_back(screen(p));
+            if(vertices.size()>1){
+                color(black);SDL_RenderDrawLines(ren,vertices.data(),int(vertices.size()));
+                for(auto& p:vertices)++p.x;
+                color(white);SDL_RenderDrawLines(ren,vertices.data(),int(vertices.size()));
+            }
+        };
+        auto box=[&](int l,int t,int r,int b){
+            outline({{l,t},{r,t},{r,b},{l,b},{l,t}});
+        };
+        if(down&&!dragSelection){
+            if(selectionShape==SelectLasso)outline(path);
+            else if(selectionShape==SelectEllipse){
+                Brush oval;oval.tool=Oval;
+                outline(oval.outline(anchor,last,12));
+            }else box(anchor.x,anchor.y,last.x,last.y);
+            return;
+        }
+        int x=down&&dragSelection?last.x-anchor.x:0;
+        int y=down&&dragSelection?last.y-anchor.y:0;
+        if(auto& strokes=c.current().strokes;strokes&&!selected.empty()){
+            for(auto i:selected){
+                auto b=strokeBounds(*(*strokes)[i]);
+                box(b.l+x,b.t+y,b.r+1+x,b.b+1+y);
+            }
+        }else if(!mask.bits.empty()){
+            box(mask.x+x,mask.y+y,mask.x+mask.w+x,mask.y+mask.h+y);
+        }
+    }
+    void applySelection(Edit edit,int dx=0,int dy=0){
+        if(c.current().locked||!c.current().visible||!c.current().opacity){
+            status="Check active layer";return;
+        }
+        if(edit!=PasteSelection&&!hasSelection()){status="Select an area first";return;}
+        if(auto scene=c.current().strokes){
+            auto next=make_shared<Strokes>(*scene);
+            vector<size_t> pasteIds;
+            if(edit==PasteSelection){
+                if(strokeClipboard.empty()){status="No strokes copied";return;}
+                for(auto& s:strokeClipboard){pasteIds.push_back(next->size());next->push_back(s);}
+            }else if(edit==DeleteSelection){
+                for(auto it=selected.rbegin();it!=selected.rend();++it)next->erase(next->begin()+*it);
+            }else{
+                auto b=selectionBounds(*scene,selected);
+                Transform geometry{edit,b.r-b.l+1,b.b-b.t+1,dx,dy};
+                for(auto i:selected)(*next)[i]=transformStroke(*(*scene)[i],b,geometry);
+            }
+            if(!replaceStrokes(c,history,move(next))){status="Stroke layer limit";return;}
+            if(edit==PasteSelection)selected=move(pasteIds);
+            if(edit==DeleteSelection)clearSelection();
+        }else if(edit==PasteSelection){
+            if(pixelClipboard.mask.bits.empty()){status="No pixels copied";return;}
+            auto& m=pixelClipboard.mask;
+            mask=pastePixels(c,pixelClipboard,{edit,m.w,m.h,0,0},false);
+            if(mask.empty())mask={};
+        }else if(edit==DeleteSelection){
+            erasePixels(c,mask);clearSelection();
+        }else{
+            auto clip=copyPixels(c,mask);
+            erasePixels(c,mask);
+            mask=pastePixels(c,clip,{edit,mask.w,mask.h,dx,dy},false);
+            if(mask.empty())mask={};
+        }
+        history.commit(c);mark();
+    }
+    void selectionAction(int id){
+        menu=0;selecting=true;dragSelection=false;
+        if(id<=123){
+            clearSelection();selectionShape=SelectShape(id-121);
+            status="Drag to select";return;
+        }
+        if(id==124){insideSelection=!insideSelection;status=insideSelection?"Inside selection":"Touch selection";return;}
+        if(id==125){
+            dragSelection=hasSelection();
+            status=dragSelection?"Drag to move selection":"Select an area first";return;
+        }
+        if(id>=126&&id<=130){applySelection(Edit(id-125));return;}
+        if(id==131||id==132){
+            if(!hasSelection()){status="Select an area first";return;}
+            if(auto& strokes=c.current().strokes;strokes){
+                strokeClipboard.clear();
+                for(auto i:selected)strokeClipboard.push_back((*strokes)[i]);
+            }else pixelClipboard=copyPixels(c,mask);
+            if(id==132)applySelection(DeleteSelection);
+            else status="Selection copied";
+            return;
+        }
+        if(id==133)applySelection(PasteSelection);
+        if(id==134)applySelection(DeleteSelection);
+        if(id==135){clearSelection();status="Selection cleared";}
+        if(id==136){
+            if(!hasSelection()||!c.current().strokes){status="Select strokes first";return;}
+            if(c.current().locked||!c.current().visible||!c.current().opacity){
+                status="Check active layer";return;
+            }
+            auto next=make_shared<Strokes>(*c.current().strokes);
+            for(auto i:selected){
+                auto stroke=make_shared<Stroke>(*(*next)[i]);
+                stroke->ink=brush.ink;stroke->radius=brush.radius;
+                stroke->alpha=brush.alpha;stroke->tip=brush.tip;
+                (*next)[i]=move(stroke);
+            }
+            if(replaceStrokes(c,history,move(next)))mark();
+            else status="Stroke layer limit";
+        }
+    }
+    void brushPanel(){
+        label({270,136,540,48},"Brush tip",fg);
+        const char* names[]={"Round","Soft","Pencil","Marker"};
+        for(int i=0;i<4;i++)btn(272+164*i,215,155,names[i],140+i,brush.tip==i);
+        label({270,300,656,44},"Adjust radius and opacity in the palette",fg);
+    }
+    bool finishStroke(){
+        auto scene=c.current().strokes;
+        if(!scene)return false;
+        if(geometric())path=brush.outline(anchor,last,clamp(brush.radius,2,12));
+        if(path.empty())return true;
+        auto stroke=make_shared<Stroke>();
+        stroke->ink=brush.ink;stroke->radius=brush.radius;
+        stroke->alpha=brush.alpha;stroke->tip=brush.tip;stroke->points=move(path);
+        auto next=make_shared<Strokes>(*scene);
+        next->push_back(stroke);
+        if(pathLimit||!validScene(*next)){
+            c.cancel();status="Stroke layer limit";return true;
+        }
+        if(geometric())drawStroke(c,*stroke);
+        c.current().strokes=move(next);
+        history.commit(c,move(scene));rememberInk();mark();
+        return true;
+    }
+    bool pathLimit=false;
     void layerMenu(){
         label({270,135,550,46},"Layers   "+to_string(c.layers.size())+" / "+to_string(c.limit()),fg);
         for(int i=0;i<int(c.layers.size());i++){
             auto& l=c.layers[i];
             int y=190+(int(c.layers.size())-1-i)*49;
-            btn(267,y,196,l.name,200+i,i==c.active,44);
+            btn(267,y,196,(l.strokes?"S  ":"")+l.name,200+i,i==c.active,44);
             btn(469,y,68,l.visible?"On":"Off",210+i,l.visible,44);
             btn(543,y,84,l.locked?"Locked":"Free",220+i,l.locked,44);
         }
@@ -138,7 +332,7 @@ struct App {
         btn(646,349,284,"Merge down",236,false,46);
         label({647,406,282,43},"Opacity "+to_string((c.current().opacity*100+127)/255)+"%",fg);
         btn(646,453,136,"- 5%",237,false,46);btn(790,453,140,"+ 5%",238,false,46);
-        label({646,512,284,64},status,fg);
+        btn(646,507,284,"+ Stroke layer",246);
     }
     void finishName(bool accept){
         SDL_StopTextInput();
@@ -149,6 +343,7 @@ struct App {
     }
     void layerAction(int id){
         if(id==199){menu=5;return;}
+        clearSelection();
         if(id==240||id==241){finishName(id==240);return;}
         if(id==242){menu=5;return;}
         if(id==243||id==244){
@@ -159,8 +354,8 @@ struct App {
         if(id<210){c.select(id-200);return;}
         if(id<220){auto& l=c.layers[id-210];l.visible=!l.visible;}
         else if(id<230){auto& l=c.layers[id-220];l.locked=!l.locked;}
-        else if(id==230||id==231){
-            if(!c.insert(id==231)){status="Layer limit reached";return;}
+        else if(id==230||id==231||id==246){
+            if(!c.insert(id==231,id==246)){status="Layer limit reached";return;}
             for(auto stack:{&history.back,&history.forward})
                 for(auto& change:*stack)if(change.layer>=c.active)++change.layer;
         }else if(id<=233){
@@ -226,7 +421,7 @@ struct App {
         }
         auto d=view();SDL_RenderSetClipRect(ren,&area);
         if(tex)SDL_RenderCopy(ren,tex,nullptr,&d);
-        preview(d);
+        if(selecting)selectionPreview(d);else preview(d);
         SDL_RenderSetClipRect(ren,nullptr);
         btn(6,10,102,"Layers "+to_string(c.active+1),199,true);
         btn(114,10,90,"New",10);btn(210,10,90,"Files",11);
@@ -234,15 +429,18 @@ struct App {
         btn(496,10,80,"Redo",14);btn(590,10,56,"-",15);
         btn(652,10,108,"Fit "+to_string(int(zoom*100))+"%",16);
         btn(766,10,56,"+",17);btn(830,10,90,dark?"Light":"Dark",18);
-        label({926,10,266,50},status,fg);
+        btn(926,10,120,"Select",120,selecting);btn(1052,10,136,"Brush",139);
+        label({114,699,858,21},status,fg);
         const char* names[]={"Pen","Eraser","Fill","Pick","Line","Rect","Oval","Move"};
-        for(int i=0;i<8;i++)btn(8,76+i*77,96,names[i],i,brush.tool==i,68);
+        for(int i=0;i<8;i++)btn(8,76+i*77,96,names[i],i,!selecting&&brush.tool==i,68);
         drawPalette();
         if(menu){
             buttons.clear();
             rect({252,124,696,478},dark?0xff192236:0xffe7ecf5);
             btn(842,137,88,"Close",19);
-            if(menu==5)layerMenu();
+            if(menu==8)selectionPanel();
+            else if(menu==9)brushPanel();
+            else if(menu==5)layerMenu();
             else if(menu==6){
                 label({285,205,630,55},"Rename layer",fg);
                 rect({290,275,620,65},paper);
@@ -251,7 +449,8 @@ struct App {
                 btn(685,380,180,"Save",240,true);
             }else if(menu==7){
                 label({270,208,660,56},pendingAction==235?"Delete this layer?":"Merge into the layer below?",fg);
-                label({270,277,660,56},"This also clears undo history.",fg);
+                label({270,277,660,56},pendingAction==236?
+                    "Merge keeps pixels and clears undo history.":"This also clears undo history.",fg);
                 btn(315,393,240,"Cancel",242);btn(630,393,240,"Confirm",pendingAction==235?243:244,true);
             }else if(menu==1){
                 label({280,138,500,48},"New canvas",fg);
@@ -298,14 +497,14 @@ struct App {
         autoPending=false;refresh=true;
     }
     void action(int id,bool confirmed=false){
-        if(id<8){brush.tool=Tool(id);return;}
+        if(id<8){selecting=false;clearSelection();brush.tool=Tool(id);return;}
         if(id==10||id==11||id==12){menu=id-9;return;}
         if(id==13||id==14){
             auto& stack=id==13?history.back:history.forward;
             if(!stack.empty()){
                 auto& l=c.layers[stack.back().layer];
                 if(l.locked||!l.visible){status="Show / unlock layer";return;}
-                history.step(c,id==14);mark();
+                history.step(c,id==14);clearSelection();mark();
             }
             return;
         }
@@ -357,13 +556,20 @@ struct App {
         if(id==28){im=Image(newW,newH);ok=true;}
         if(id==39)ok=bmp(path,im,false);
         if(id==38)ok=unpng(readFile(path),im);
-        if(id==37||id==33||id==44)ok=loadProject(readProject(path),incoming,brush);
+        auto openCode=[&](const string& code){
+            if(code.compare(0,4,"PT1:")==0||code.compare(0,4,"PT2:")==0){
+                status="Run paint_upgrade first";return;
+            }
+            ok=loadProject(code,incoming,brush);
+        };
+        status="Cannot open / invalid";
+        if(id==37||id==33||id==44)openCode(readProject(path));
         if(id==42){
             char* s=SDL_GetClipboardText();
-            if(s){if(strlen(s)<=20*1024*1024)ok=loadProject(s,incoming,brush);SDL_free(s);}
+            if(s){if(strlen(s)<=20*1024*1024)openCode(s);SDL_free(s);}
         }
-        if(!ok){status="Cannot open / invalid";return;}
-        history=History();
+        if(!ok)return;
+        history=History();clearSelection();selecting=false;
         if(id==28||id==39||id==38)c=Canvas(move(im));else c=move(incoming);
         SDL_DestroyTexture(tex);tex=nullptr;
         action(16);edited=id!=37&&id!=28;autoPending=false;
@@ -580,6 +786,16 @@ struct App {
         for(auto& b:buttons)if(SDL_PointInRect(&pt,&b.r)){
             if(b.action==245)layerName.clear();
             else if(b.action>=199)layerAction(b.action);
+            else if(b.action==120)menu=8;
+            else if(b.action>=121&&b.action<=136)selectionAction(b.action);
+            else if(b.action==139)menu=9;
+            else if(b.action>=140&&b.action<=143){
+                brush.tip=BrushTip(b.action-140);
+                brush.radius=array<int,4>{4,12,1,9}[brush.tip];
+                brush.alpha=array<int,4>{255,190,160,105}[brush.tip];
+                selectInk(brush.ink);brush.tool=Pen;
+                menu=0;
+            }
             else if(b.action==19&&menu==6)finishName(false);
             else if(b.action>=100)selectInk(b.bg);
             else if(b.action>=60)paletteAction(b.action);
@@ -597,12 +813,17 @@ struct App {
         auto d=view();
         if(!SDL_PointInRect(&pt,&area)||!SDL_PointInRect(&pt,&d))return;
         last=anchor=pixel(x,y);mouse={x,y};
+        if(selecting){down=true;path={last};return;}
         if(brush.tool==Pick){brush.ink=over(white,c.composite(last.y*c.im.w+last.x));brush.tool=Pen;return;}
         if(brush.tool!=Pan&&(c.current().locked||!c.current().visible||!c.current().opacity)){
             status="Check active layer";return;
         }
+        if(c.current().strokes&&(brush.tool==Fill||brush.tool==Erase)){
+            status="Use a pixel layer for fill or eraser";return;
+        }
         if(brush.tool==Fill){brush.flood(c,last);rememberInk();history.commit(c);mark();return;}
-        down=true;
+        down=true;pathLimit=false;path.clear();
+        if(c.current().strokes&&brush.tool==Pen)path.push_back(last);
         if(brush.tool==Pen||brush.tool==Erase)brush.stamp(c,last.x,last.y);
     }
     void motion(int x,int y){
@@ -610,13 +831,30 @@ struct App {
         if(!down)return;
         refresh=true;
         Point p=pixel(x,y);
+        if(selecting){
+            if(selectionShape==SelectLasso&&!dragSelection&&(p.x!=last.x||p.y!=last.y)){
+                if(path.size()<2048)path.push_back(p);else path.back()=p;
+            }
+            last=p;return;
+        }
         if(brush.tool==Pan){dx+=x-mouse.x;dy+=y-mouse.y;mouse={x,y};}
-        else if(brush.tool==Pen||brush.tool==Erase)brush.line(c,last,p);
+        else if((brush.tool==Pen||brush.tool==Erase)&&(p.x!=last.x||p.y!=last.y)){
+            if(c.current().strokes){
+                if(path.size()==maxStrokePoints)pathLimit=true;
+                if(!pathLimit)path.push_back(p);
+            }
+            if(!pathLimit)brush.line(c,last,p);
+        }
         last=p;
     }
     void release(){
         slider=-1;
-        if(down&&brush.tool!=Pan){
+        if(down&&selecting){
+            if(dragSelection){
+                if(last.x!=anchor.x||last.y!=anchor.y)applySelection(MoveSelection,last.x-anchor.x,last.y-anchor.y);
+                dragSelection=false;
+            }else selectRegion();
+        }else if(down&&brush.tool!=Pan&&!finishStroke()){
             if(geometric())brush.shape(c,anchor,last);
             rememberInk();
             history.commit(c);mark();
@@ -674,7 +912,7 @@ struct App {
                 if(!ignoreTouch&&fingers.size()==1){
                     if(!touchStarted){
                         // Fill and color pick wait for finger-up, so pinching cannot trigger them.
-                        if(!menu&&inArea(touchStart)&&(brush.tool==Fill||brush.tool==Pick))return;
+                        if(!menu&&!selecting&&inArea(touchStart)&&(brush.tool==Fill||brush.tool==Pick))return;
                         press(touchStart.x,touchStart.y);touchStarted=true;
                     }
                     motion(p.x,p.y);
