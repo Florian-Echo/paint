@@ -9,6 +9,46 @@ struct Bounds {
     bool empty()const{return r<l;}
 };
 constexpr int side=32;
+// Track modified tiles across frames. Horizontal runs are merged vertically
+// when their spans agree, keeping both recomposition and texture uploads small.
+struct DirtyTiles {
+    static constexpr int stride=80; // maximum canvas side / tile side
+    array<unsigned char,stride*stride> bits{};
+    bool full=true;
+    int count=0;
+    bool empty()const{return !full&&!count;}
+    void clear(){full=false;bits.fill(0);count=0;}
+    void invalidate(){full=true;}
+    void mark(int x,int y){
+        if(full)return;
+        auto& b=bits[y/side*stride+x/side];
+        if(!b){b=1;++count;}
+    }
+    vector<Bounds> regions(int w,int h)const{
+        int cols=(w+side-1)/side,rows=(h+side-1)/side;
+        if(full||count*5>=cols*rows*3)return {{0,0,w-1,h-1}};
+        vector<Bounds> result;
+        array<int,stride> previous,next;
+        previous.fill(-1);
+        for(int y=0;y<rows;y++){
+            next.fill(-1);
+            for(int x=0;x<cols;){
+                if(!bits[y*stride+x]){++x;continue;}
+                int first=x++;
+                while(x<cols&&bits[y*stride+x])++x;
+                int l=first*side,r=min(w,x*side)-1,b=min(h,(y+1)*side)-1;
+                int id=previous[first];
+                if(id>=0&&result[id].r==r)result[id].b=b;
+                else{
+                    id=int(result.size());result.push_back({l,y*side,r,b});
+                }
+                next[first]=id;
+            }
+            previous=next;
+        }
+        return result;
+    }
+};
 struct Tile {
     int x,y;
     array<Color,side*side> data{};
@@ -89,11 +129,11 @@ struct Canvas {
         }
         return result;
     }
-    Bounds dirty;
+    DirtyTiles dirty;
     Change pending;
     array<int,6400> index{};
     explicit Canvas(Image image=Image()):im(move(image)){invalidate();}
-    void invalidate(){dirty.include(0,0);dirty.include(im.w-1,im.h-1);}
+    void invalidate(){dirty.invalidate();}
     void put(int x,int y,Color ink,int alpha){
         if(!im.inside(x,y))return;
         int& slot=index[y/side*80+x/side];
@@ -111,11 +151,13 @@ struct Canvas {
             unsigned a=((old>>24)*(255-alpha)+127)/255;
             im.at(x,y)=a?((old&0xffffff)|(a<<24)):0;
         }
-        dirty.include(x,y);
+        dirty.mark(x,y);
     }
     void exchange(Change& c){
-        for(auto& tile:c)tile.transfer(im,true);
-        invalidate();
+        for(auto& tile:c){
+            tile.transfer(im,true);
+            dirty.mark(tile.x,tile.y);
+        }
     }
     void cancel(){exchange(pending);pending.clear();index.fill(0);}
 };

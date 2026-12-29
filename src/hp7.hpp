@@ -196,14 +196,32 @@ struct App {
         }
         if(!tex)status="Texture error";
         if(tex&&!c.dirty.empty()){
-            auto b=c.dirty;SDL_Rect r{b.l,b.t,b.r-b.l+1,b.b-b.t+1};
-            display.resize(size_t(r.w)*r.h);
-            for(int j=0;j<r.h;j++)for(int i=0;i<r.w;i++){
-                int x=r.x+i,y=r.y+j;
-                Color bg=((x/20+y/20)&1)?0xffd4d9de:white;
-                display[j*r.w+i]=over(bg,c.composite(y*c.im.w+x));
+            auto regions=c.dirty.regions(c.im.w,c.im.h);
+            array<const Color*,8> planes{};
+            array<unsigned,8> opacity{};
+            int n=0;
+            for(int i=0;i<int(c.layers.size());i++)
+                if(c.layers[i].visible&&c.layers[i].opacity){
+                    planes[n]=c.pixels(i).data();opacity[n++]=c.layers[i].opacity;
+                }
+            bool uploaded=true;
+            for(auto b:regions){
+                SDL_Rect r{b.l,b.t,b.r-b.l+1,b.b-b.t+1};
+                display.resize(size_t(r.w)*r.h);
+                for(int j=0;j<r.h;j++)for(int i=0;i<r.w;i++){
+                    int x=r.x+i,y=r.y+j;
+                    size_t k=size_t(y)*c.im.w+x;
+                    // An opaque higher layer makes every layer underneath irrelevant.
+                    int first=n-1;
+                    while(first>=0&&(opacity[first]!=255||(planes[first][k]>>24)!=255))--first;
+                    Color out=first<0?0:planes[first][k];
+                    for(int l=first+1;l<n;l++)out=over(out,planes[l][k],opacity[l]);
+                    Color bg=((x/20+y/20)&1)?0xffd4d9de:white;
+                    display[j*r.w+i]=over(bg,out);
+                }
+                if(SDL_UpdateTexture(tex,&r,display.data(),r.w*4)!=0){uploaded=false;break;}
             }
-            if(SDL_UpdateTexture(tex,&r,display.data(),r.w*4)==0)c.dirty={};
+            if(uploaded)c.dirty.clear();
             else status="Upload failed";
         }
         auto d=view();SDL_RenderSetClipRect(ren,&area);
