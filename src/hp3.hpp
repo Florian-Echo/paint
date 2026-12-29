@@ -11,23 +11,52 @@ struct Brush {
             for(int i=-n;i<=n;i++)c.put(x+i,y+j,tool==Erase?white:ink,alpha);
         }
     }
+    // Rasterize a round-ended segment by visiting only pixels near its axis.
     void line(Canvas& c,Point a,Point b)const{
-        int dx=b.x-a.x,dy=b.y-a.y,n=max({abs(dx),abs(dy),1});
-        for(int i=0;i<=n;i++)
-            stamp(c,a.x+dx*i/n,a.y+dy*i/n);
+        int vx=b.x-a.x,vy=b.y-a.y;
+        if(radius==0){
+            int n=max({abs(vx),abs(vy),1});
+            for(int i=0;i<=n;i++)stamp(c,a.x+vx*i/n,a.y+vy*i/n);
+            return;
+        }
+        bool flip=abs(vy)>abs(vx);
+        if(flip){swap(a.x,a.y);swap(b.x,b.y);}
+        if(a.x>b.x)swap(a,b);
+        int dx=b.x-a.x,dy=b.y-a.y;
+        if(!dx){stamp(c,flip?a.y:a.x,flip?a.x:a.y);return;}
+        double norm=double(dx)*dx+double(dy)*dy,inv=1.0/norm;
+        int extent=int(ceil(radius*sqrt(norm)/dx))+1;
+        int w=flip?c.im.h:c.im.w,h=flip?c.im.w:c.im.h;
+        Color col=tool==Erase?white:ink;
+        for(int x=max(0,a.x-radius);x<=min(w-1,b.x+radius);x++){
+            double center=a.y+double(clamp(x,a.x,b.x)-a.x)*dy/dx;
+            int lo=max(0,int(floor(center))-extent),hi=min(h-1,int(ceil(center))+extent);
+            for(int y=lo;y<=hi;y++){
+                double u=x-a.x,v=y-a.y,t=clamp((u*dx+v*dy)*inv,0.0,1.0);
+                double ex=u-t*dx,ey=v-t*dy;
+                if(ex*ex+ey*ey<=radius*radius+1e-8)
+                    c.put(flip?y:x,flip?x:y,col,alpha);
+            }
+        }
+    }
+    vector<Point> outline(Point a,Point b,int step=1)const{
+        if(tool==Box)return {a,{a.x,b.y},b,{b.x,a.y},a};
+        if(tool!=Oval||a.x==b.x||a.y==b.y)return {a,b};
+        double x=(a.x+b.x)*.5,y=(a.y+b.y)*.5,rx=(b.x-a.x)*.5,ry=(b.y-a.y)*.5;
+        int n=max(16,int(ceil(6.28318530718*max(abs(rx),abs(ry))/max(1,step))));
+        // Use multiples of four to include the extrema exactly.
+        n=(n+3)/4*4;
+        vector<Point> points;points.reserve(n+1);
+        for(int i=0;i<n;i++){
+            double t=i*6.28318530718/n;
+            points.push_back({int(lround(x+rx*cos(t))),int(lround(y+ry*sin(t)))});
+        }
+        points.push_back(points.front());
+        return points;
     }
     void shape(Canvas& c,Point a,Point b)const{
-        if(tool==Box){
-            Point u{a.x,b.y},v{b.x,a.y};
-            line(c,a,u);line(c,u,b);line(c,b,v);line(c,v,a);
-        }else if(tool==Oval){
-            double x=(a.x+b.x)*.5,y=(a.y+b.y)*.5,rx=b.x-x,ry=b.y-y;
-            int n=int(7*max(abs(rx),abs(ry)))+8;
-            for(int i=0;i<n;i++){
-                double t=i*6.28318530718/n;
-                stamp(c,lround(x+rx*cos(t)),lround(y+ry*sin(t)));
-            }
-        }else line(c,a,b);
+        auto points=outline(a,b,clamp(radius,2,12));
+        for(size_t i=1;i<points.size();i++)line(c,points[i-1],points[i]);
     }
     void flood(Canvas& c,Point a)const{
         auto& im=c.im;

@@ -22,6 +22,10 @@ struct App {
     int menu=0,slot=1,pendingAction=0,slider=-1;
     int newW=1920,newH=1080;
     Point anchor{},last{},mouse{};
+    struct Finger {SDL_TouchID device;SDL_FingerID id;Point p;};
+    vector<Finger> fingers;
+    Point touchStart{};
+    bool touchStarted=false,ignoreTouch=false,pinching=false;
     Uint32 changed=0;
     string dir,status="Ready";
     Color paper,fg,bg,accent=0xff385bc9;
@@ -92,6 +96,30 @@ struct App {
         return {clamp((x-d.x)*c.im.w/d.w,0,c.im.w-1),
                 clamp((y-d.y)*c.im.h/d.h,0,c.im.h-1)};
     }
+    bool geometric()const{return brush.tool==Line||brush.tool==Box||brush.tool==Oval;}
+    bool inArea(Point p)const{
+        return p.x>=area.x&&p.y>=area.y&&p.x<area.x+area.w&&p.y<area.y+area.h;
+    }
+    void preview(SDL_Rect d){
+        if(!down||!geometric())return;
+        SDL_Rect clip;
+        if(!SDL_IntersectRect(&d,&area,&clip))return;
+        SDL_RenderSetClipRect(ren,&clip);
+        double scale=double(d.w)/c.im.w;
+        auto points=brush.outline(anchor,last,max(1,int(4/scale)));
+        vector<SDL_Point> screen;screen.reserve(points.size());
+        for(auto p:points)screen.push_back({d.x+int(p.x*scale),d.y+int(double(p.y)*d.h/c.im.h)});
+        color(brush.ink);
+        // A bounded display-only outline keeps even zoomed previews inexpensive.
+        int r=clamp(int(brush.radius*scale),0,5);
+        for(int i=-r;i<=r;i++){
+            for(auto& p:screen)p.x+=i;
+            SDL_RenderDrawLines(ren,screen.data(),screen.size());
+            for(auto& p:screen){p.x-=i;p.y+=i;}
+            SDL_RenderDrawLines(ren,screen.data(),screen.size());
+            for(auto& p:screen)p.y-=i;
+        }
+    }
     void render(){
         paper=dark?0xff293349:white;fg=dark?white:black;bg=dark?0xff121b2c:0xffedf1f8;
         color(bg);SDL_RenderClear(ren);buttons.clear();
@@ -108,6 +136,7 @@ struct App {
         }
         auto d=view();SDL_RenderSetClipRect(ren,&area);
         if(tex)SDL_RenderCopy(ren,tex,nullptr,&d);
+        preview(d);
         SDL_RenderSetClipRect(ren,nullptr);
         label({6,8,104,52},"PAINT",dark?white:accent);
         btn(114,10,90,"New",10);btn(210,10,90,"Files",11);
@@ -269,7 +298,7 @@ struct App {
         if(brush.tool==Pick){brush.ink=c.im.at(last.x,last.y);brush.tool=Pen;return;}
         if(brush.tool==Fill){brush.flood(c,last);history.commit(c);mark();return;}
         down=true;
-        if(brush.tool!=Pan)brush.stamp(c,last.x,last.y);
+        if(brush.tool==Pen||brush.tool==Erase)brush.stamp(c,last.x,last.y);
     }
     void motion(int x,int y){
         if(slider>=0){adjust(x);refresh=true;return;}
@@ -278,13 +307,83 @@ struct App {
         Point p=pixel(x,y);
         if(brush.tool==Pan){dx+=x-mouse.x;dy+=y-mouse.y;mouse={x,y};}
         else if(brush.tool==Pen||brush.tool==Erase)brush.line(c,last,p);
-        else{c.cancel();brush.shape(c,anchor,p);}
         last=p;
     }
     void release(){
         slider=-1;
-        if(down&&brush.tool!=Pan){history.commit(c);mark();}
+        if(down&&brush.tool!=Pan){
+            if(geometric())brush.shape(c,anchor,last);
+            history.commit(c);mark();
+        }
         down=false;refresh=true;
+    }
+    void cancelInput(){
+        if(!c.pending.empty())c.cancel();
+        down=false;slider=-1;touchStarted=false;refresh=true;
+    }
+    void resetTouch(){
+        cancelInput();fingers.clear();pinching=false;ignoreTouch=false;
+    }
+    void pinch(Point a,Point b,Point A,Point B){
+        float before=hypot(float(a.x-b.x),float(a.y-b.y));
+        float after=hypot(float(A.x-B.x),float(A.y-B.y));
+        float old=zoom;
+        if(before>=8&&after>=8)zoom=clamp(zoom*after/before,.25f,16.f);
+        float k=zoom/old,cx=area.x+area.w*.5f,cy=area.y+area.h*.5f;
+        float mx=(a.x+b.x)*.5f,my=(a.y+b.y)*.5f;
+        float nx=(A.x+B.x)*.5f,ny=(A.y+B.y)*.5f;
+        dx=dx*k+(mx-cx)*(1-k)+(nx-mx);
+        dy=dy*k+(my-cy)*(1-k)+(ny-my);
+        view();refresh=true;
+    }
+    void touch(const SDL_TouchFingerEvent& e){
+#ifdef SDL_MOUSE_TOUCHID
+        if(e.touchId==SDL_MOUSE_TOUCHID)return;
+#endif
+        // SDL logical-size rendering normalizes finger coordinates to the viewport.
+        Point p{clamp(int(e.x*1200),0,1199),clamp(int(e.y*720),0,719)};
+        auto it=find_if(fingers.begin(),fingers.end(),[&](const Finger& f){
+            return f.device==e.touchId&&f.id==e.fingerId;
+        });
+        if(e.type==SDL_FINGERDOWN){
+            if(it!=fingers.end())return;
+            fingers.push_back({e.touchId,e.fingerId,p});
+            if(fingers.size()==1){
+                touchStart=p;touchStarted=false;ignoreTouch=false;pinching=false;
+            }else{
+                cancelInput();
+                ignoreTouch=true;
+                pinching=fingers.size()==2&&!menu&&inArea(fingers[0].p)&&inArea(fingers[1].p);
+            }
+            return;
+        }
+        if(it==fingers.end())return;
+        if(e.type==SDL_FINGERMOTION){
+            if(pinching&&fingers.size()==2){
+                Point a=fingers[0].p,b=fingers[1].p;
+                it->p=p;
+                pinch(a,b,fingers[0].p,fingers[1].p);
+            }else{
+                it->p=p;
+                if(!ignoreTouch&&fingers.size()==1){
+                    if(!touchStarted){
+                        // Fill and color pick wait for finger-up, so pinching cannot trigger them.
+                        if(!menu&&inArea(touchStart)&&(brush.tool==Fill||brush.tool==Pick))return;
+                        press(touchStart.x,touchStart.y);touchStarted=true;
+                    }
+                    motion(p.x,p.y);
+                }
+            }
+        }else if(e.type==SDL_FINGERUP){
+            if(!ignoreTouch&&fingers.size()==1){
+                if(!touchStarted)press(touchStart.x,touchStart.y);
+                if(touchStarted)motion(p.x,p.y);
+                release();
+            }
+            fingers.erase(it);
+            pinching=false;
+            if(fingers.empty()){ignoreTouch=false;touchStarted=false;}
+        }
     }
     void close(){
         release();autosave();
