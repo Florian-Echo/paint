@@ -1,6 +1,7 @@
 // Paint loading/animation preview. Build the entire CMake project.
 #include "hp7.hpp"
 #include <chrono>
+namespace paint { void resetLoaderTexture(SDL_Renderer* renderer); }
 
 int main(int argc,char** argv){
     using Clock=std::chrono::steady_clock;
@@ -28,18 +29,26 @@ int main(int argc,char** argv){
     bool run=true;
     bool background=false;
     while(run){
+        const auto frameStart=Clock::now();
+        auto remaining=[&](){
+            double spent=std::chrono::duration<double,std::milli>(Clock::now()-frameStart).count();
+            // Present may already wait for VSync. Never add another full frame
+            // delay after it, but still sleep on fast software rendering.
+            return int(std::max(0.0,16.67-spent));
+        };
         app.finishTask();
         if(app.busy()){
             // Only lifecycle events are handled while a worker reads the canvas.
             // No canvas/UI editing, no SDL renderer work on the worker.
             if(!background)app.renderLoading();
             SDL_Event event;
-            if(SDL_WaitEventTimeout(&event,16)){
+            if(SDL_WaitEventTimeout(&event,background?100:remaining())){
                 do{
                     if(event.type==SDL_QUIT)run=false;
                     if(event.type==SDL_APP_WILLENTERBACKGROUND)background=true;
                     if(event.type==SDL_APP_DIDENTERFOREGROUND)background=false;
                     if(event.type==SDL_RENDER_DEVICE_RESET){
+                        paint::resetLoaderTexture(app.ren);
                         SDL_DestroyTexture(app.gradient);app.gradient=nullptr;
                         SDL_DestroyTexture(app.tex);app.tex=nullptr;app.refresh=true;
                     }
@@ -57,7 +66,7 @@ int main(int argc,char** argv){
             }
         }
         SDL_Event e;
-        if(SDL_WaitEventTimeout(&e,app.animationPreview?16:100)){
+        if(SDL_WaitEventTimeout(&e,app.animationPreview&&!background?remaining():100)){
             int batch=0;
             do{
                 switch(e.type){
@@ -65,7 +74,7 @@ int main(int argc,char** argv){
                     case SDL_APP_WILLENTERBACKGROUND:background=true;app.resetTouch();app.autosave();break;
                     case SDL_APP_DIDENTERFOREGROUND:background=false;app.refresh=true;break;
                     case SDL_RENDER_DEVICE_RESET:
-                        SDL_DestroyTexture(app.gradient);app.gradient=nullptr;SDL_DestroyTexture(app.tex);app.tex=nullptr;app.refresh=true;break;
+                        paint::resetLoaderTexture(app.ren);SDL_DestroyTexture(app.gradient);app.gradient=nullptr;SDL_DestroyTexture(app.tex);app.tex=nullptr;app.refresh=true;break;
                     case SDL_WINDOWEVENT:
                         if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)app.resetTouch();
                         app.refresh=true;break;
@@ -114,6 +123,7 @@ int main(int argc,char** argv){
         if(!app.busy()&&!app.animationPreview&&app.autoPending&&!app.down&&app.fingers.empty()&&SDL_GetTicks()-app.changed>5000)app.autosave();
     }
     app.close();
+    paint::resetLoaderTexture(app.ren);
     SDL_DestroyRenderer(app.ren);SDL_DestroyWindow(win);SDL_Quit();
     return 0;
 }

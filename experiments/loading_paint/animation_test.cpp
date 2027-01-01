@@ -4,6 +4,7 @@
 #include <iostream>
 #include <chrono>
 
+namespace paint { void resetLoaderTexture(SDL_Renderer* renderer); }
 using namespace paint;
 using namespace paint::loader;
 static double dist(Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);}
@@ -57,14 +58,14 @@ int main(int argc,char** argv){
             string backend=drawLoader(r,t,1,true,fallback);std::cout<<backend<<"\n";
             assert(backend.find("draw failed")==string::npos);
             if(!fallback)assert(backend.find("SDL mesh")!=string::npos);
-            else assert(backend.find("SDL span fallback")!=string::npos);
+            else assert(backend.find("SDL span fallback + cached C")!=string::npos);
             assert(SDL_RenderReadPixels(r,nullptr,SDL_PIXELFORMAT_ARGB8888,pixels.data(),1200*4)==0);
             SDL_RenderPresent(r);
             return crc(string(reinterpret_cast<char*>(pixels.data()),pixels.size()),0,pixels.size());
         };
         auto a=read(3200,false),b=read(3700,false),c=read(3200,true),e=read(3700,true);
         assert(a!=b&&c!=e);
-        SDL_DestroyRenderer(r);SDL_DestroyWindow(win);SDL_Quit();
+        resetLoaderTexture(r);SDL_DestroyRenderer(r);SDL_DestroyWindow(win);SDL_Quit();
         std::cout<<"PASS same-context SDL GLES mesh and fallback readback\n";return 0;
     }
     SDL_Surface* screen=SDL_CreateRGBSurfaceWithFormat(0,1200,720,32,SDL_PIXELFORMAT_ARGB8888);
@@ -74,7 +75,10 @@ int main(int argc,char** argv){
     auto hash=[&](Uint32 t,int variant,bool fallback){
         string backend=drawLoader(app.ren,t,variant,true,fallback);
         assert(backend.find("draw failed")==string::npos);
-        if(fallback)assert(backend.find("SDL span fallback")!=string::npos);
+        if(fallback){
+            assert(backend.find("SDL span fallback")!=string::npos);
+            if(variant==1&&t>1850)assert(backend.find("cached C")!=string::npos);
+        }
         SDL_RenderPresent(app.ren);
         return crc(string(static_cast<const char*>(screen->pixels),screen->pitch*screen->h),0,screen->pitch*screen->h);
     };
@@ -111,6 +115,10 @@ int main(int argc,char** argv){
             SDL_SaveBMP(screen,fallback?"flow-span.bmp":"flow-auto.bmp");
         }
     }
+    // Device reset and renderer recreation must not reuse a stale SDL texture.
+    auto cached=hash(3456,1,true);
+    resetLoaderTexture(app.ren);
+    assert(hash(3456,1,true)==cached);
     app.menu=3;app.c.set(20,20,0xffab2345);app.c.endPixels();
     auto original=app.c.im.p;auto tool=app.brush.tool;
     app.status="unchanged";app.autoPending=true;app.edited=true;
@@ -126,6 +134,6 @@ int main(int argc,char** argv){
     app.render();assert(app.loaderBackend.find("SDL span fallback")!=string::npos);
     app.press(900,555);assert(!app.animationPreview&&app.menu==3);
     assert(app.c.im.p==original&&app.autoPending&&app.edited&&app.status=="unchanged");
-    app.autoPending=false;app.close();SDL_DestroyRenderer(app.ren);SDL_FreeSurface(screen);SDL_Quit();
+    app.autoPending=false;app.close();resetLoaderTexture(app.ren);SDL_DestroyRenderer(app.ren);SDL_FreeSurface(screen);SDL_Quit();
     std::cout<<"PASS geometry, closure, synchronized timing, 65% baseline, two render paths, preview controls, canvas isolation\n";
 }

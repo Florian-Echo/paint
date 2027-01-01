@@ -75,8 +75,13 @@ void App::renderLoading(){
 }
 
 void App::renderAnimationPreview(){
-    auto backend=drawLoader(ren,SDL_GetTicks()-previewStarted,previewVariant,dark,forceLoaderFallback);
-    if(loaderBackend!=backend){loaderBackend=backend;SDL_Log("PAINT_ANIMATION_BACKEND %s",backend.c_str());}
+    const Uint32 now=SDL_GetTicks();
+    static Uint32 epoch=0,last=0;static unsigned frames=0,fps=0;
+    if(epoch!=previewStarted||now-last>2500){epoch=previewStarted;last=now;frames=0;fps=0;}
+    ++frames;
+    if(now-last>=1000){fps=unsigned((frames*1000.0)/(now-last)+.5);last=now;frames=0;}
+    auto backend=drawLoader(ren,now-previewStarted,previewVariant,dark,forceLoaderFallback);
+    if(loaderBackend!=backend){loaderBackend=backend;last=now;frames=0;fps=0;SDL_Log("PAINT_ANIMATION_BACKEND %s",backend.c_str());}
     // No canvas textures, worker task, saving or file access in this preview.
     const Color oldPaper=paper, oldFg=fg;
     paper=0xff303941;fg=white;
@@ -88,7 +93,7 @@ void App::renderAnimationPreview(){
     btn(536,535,180,"Replay",54);
     btn(728,535,320,"Close",55);
     btn(375,599,450,forceLoaderFallback?"Fallback ON":"Fallback OFF",56,forceLoaderFallback,40);
-    label({140,650,920,31},backend,white);
+    label({100,650,1000,31},backend+" / "+(fps?to_string(fps)+" FPS":"measuring FPS"),white);
     for(const auto& b:buttons)drawButton(b);
     paper=oldPaper;fg=oldFg;
     SDL_RenderPresent(ren);refresh=false;

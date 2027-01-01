@@ -243,6 +243,24 @@ done
 
 本次桌面复测：两种渲染路径边缘存在多个灰度级（网格 63、备用扫描线 3 个中间红色通道值），保留 65% 基色；GLES 同后端读回、五项原回归和后台任务测试通过，旧 SDL 2.0.16 头文件回退验证通过。桌面 dummy 首帧总耗时 70.5ms，仅是诊断示例，不是平板耗时；实际平板仍需复测。
 
+### 流光低帧率修复（仅更新 3 文件）
+
+已实测平板走 `SDL span fallback`，原实现 C 阶段每帧重算、排序大量抗锯齿扫描线。现在只在首次进入 C 时准备固定路径和覆盖率缓存，之后仅每帧更新 320×320（约 0.39 MiB）的局部 SDL 流光纹理、一次合成；65% 图标基线、六束光、路径、速度及转弯规则保持原设定。若纹理创建或上传失败，自动回退原扫描线。A/B 和可用 SDL 网格后端不改变。主循环也按实际一帧耗时补足等待时间，避免 VSync 后再额外等待一整帧。
+
+```sh
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+for f in hp14.cpp hp15.cpp paint.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" || { echo "FAILED: $f"; break; }
+  if cmp -s "$f.tmp" "$f"; then
+    rm -f "$f.tmp"
+  else
+    mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  fi
+done
+```
+
+进入 Code → Animation Preview → A+C，等待绘制结束后再观察两个循环。底部如果显示 `SDL span fallback + cached C`，则说明优化路径正在使用；右侧/末尾 FPS 是实际预览帧率（首次进入或切换后需约一秒统计），不要只看初始缓存的一帧。日志 PAINT_FLOW_CACHE 记录一次性准备耗时。桌面同画面、180 帧暖机后的渲染+Present（不含 UI、读回）：软件回退约 16.51 → 3.28 ms/帧，Mesa 软件 GL 的 SDL opengles2 回退约 66.20 → 10.76 ms/帧；约 5～6 倍改善，**不是平板实测 FPS**。请实际复测流畅度、抗锯齿与 FPS；不需要重下其他文件或重跑其他环境检测。
+
 使用 CMake/SDL 图形项目方式运行。Code → Animation Preview 可以选择 A+B/A+C、重播、关闭并切换强制 Fallback；不涉及真实磁盘任务。底部显示实际 SDL 后端（SDL mesh / opengles2 / accelerated 或 SDL span fallback 等）。新动画的几何、同步、画布隔离、桌面 GLES 同后端 readback、动态模块与五项原回归通过；**平板实际后端及动画观感待测试**。不会覆盖正式版画作。完整步骤见 [加载预览测试指南](experiments/loading_paint/README.md)。
 
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。

@@ -17,7 +17,7 @@ for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hp
 done
 ```
 
-完整 29 个构建文件，同一层级。task_test.cpp、animation_test.cpp 为桌面回归测试，不要下载至 IDE 工程目录。使用与 v0.6 相同的 CMake/SDL 图形项目方式运行，不要单独编译 paint.cpp 或 codec_module.cpp。
+完整 29 个构建文件，同一层级。task_test.cpp、animation_test.cpp、flow_benchmark.cpp 为桌面回归/性能测试，不要下载至 IDE 工程目录。使用与 v0.6 相同的 CMake/SDL 图形项目方式运行，不要单独编译 paint.cpp 或 codec_module.cpp。
 
 ### 已成功运行预览 1 的用户：只更新 10 个构建文件
 
@@ -52,6 +52,24 @@ done
 保持原路径、同步时序、亮度和流光速度，只对轮廓与光尾添加渐变边缘抗锯齿，旧 SDL 仍使用有界扫描线回退。下载现在先比较内容，未改变的文件不替换、不改时间戳，尽可能保留已有 CMake 对象缓存（IDE 是否复用尚未确认）。新日志 `PAINT_BOOT_MS` 分别显示 SDL、窗口、画布、渲染器、初始化和首帧的程序内耗时，TOTAL 不包含编译阶段。对比 IDE 从点击运行到界面显示的总时间，即可先判断是重新编译还是运行启动本身慢。无需删除现有构建缓存，也无需重新下载全部 29 个文件。
 
 本次桌面复测：两种渲染路径边缘存在多个灰度级（网格 63、备用扫描线 3 个中间红色通道值），保留 65% 基色；GLES 同后端读回、五项原回归和后台任务测试通过，旧 SDL 2.0.16 头文件回退验证通过。桌面 dummy 首帧总耗时 70.5ms，仅是诊断示例，不是平板耗时；实际平板仍需复测。
+
+### 流光低帧率修复（仅更新 3 文件）
+
+已实测平板走 `SDL span fallback`，原实现 C 阶段每帧重算、排序大量抗锯齿扫描线。现在只在首次进入 C 时准备固定路径和覆盖率缓存，之后仅每帧更新 320×320（约 0.39 MiB）的局部 SDL 流光纹理、一次合成；65% 图标基线、六束光、路径、速度及转弯规则保持原设定。若纹理创建或上传失败，自动回退原扫描线。A/B 和可用 SDL 网格后端不改变。主循环也按实际一帧耗时补足等待时间，避免 VSync 后再额外等待一整帧。
+
+```sh
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+for f in hp14.cpp hp15.cpp paint.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" || { echo "FAILED: $f"; break; }
+  if cmp -s "$f.tmp" "$f"; then
+    rm -f "$f.tmp"
+  else
+    mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  fi
+done
+```
+
+进入 Code → Animation Preview → A+C，等待绘制结束后再观察两个循环。底部如果显示 `SDL span fallback + cached C`，则说明优化路径正在使用；右侧/末尾 FPS 是实际预览帧率（首次进入或切换后需约一秒统计），不要只看初始缓存的一帧。日志 PAINT_FLOW_CACHE 记录一次性准备耗时。桌面同画面、180 帧暖机后的渲染+Present（不含 UI、读回）：软件回退约 16.51 → 3.28 ms/帧，Mesa 软件 GL 的 SDL opengles2 回退约 66.20 → 10.76 ms/帧；约 5～6 倍改善，**不是平板实测 FPS**（桌面复现入口 flow_benchmark.cpp）。SDL 2.0.8 头文件回退构建、缓存重建与动态模块测试通过。请实际复测流畅度、抗锯齿与 FPS；不需要重下其他文件或重跑其他环境检测。
 
 ## 2. 先独立预览动画
 
