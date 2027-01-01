@@ -1,5 +1,20 @@
+// Cxxdroid typically installs SDL headers under SDL2/.
+#if __has_include(<SDL2/SDL.h>)
+#include <SDL2/SDL.h>
+#elif __has_include(<SDL.h>)
 #include <SDL.h>
+#else
+#error "SDL2 headers not found; use Cxxdroid's SDL2/CMake graphics project"
+#endif
+#if __has_include(<SDL2/SDL_opengles2.h>)
+#include <SDL2/SDL_opengles2.h>
+#elif __has_include(<SDL_opengles2.h>)
 #include <SDL_opengles2.h>
+#elif __has_include(<GLES2/gl2.h>)
+#include <GLES2/gl2.h>
+#else
+#error "OpenGL ES 2 headers not found; use Cxxdroid's HelloGLES graphics project"
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cstdarg>
