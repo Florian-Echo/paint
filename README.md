@@ -168,7 +168,7 @@ done
 - 确认下载完整，执行 `sh run_terminal.sh`，生成终端构建、动态模块及 CPU 合成报告。
 - 按 [完整环境检测指南](tests/environment/README.md) 在独立的 paint-environment/build_test/、paint-environment/gpu_test/ 中尝试 IDE 测试。已搬到 paint-env-build/、paint-env-gpu/ 的用户可继续使用原有副本，无需重复下载。检测 IDE 缓存、GLES、FBO、纹理上传和图层混合；IDE 对 CMake 项目的支持仍待实测。
 - 回传 Paint-env-terminal-*.txt、Paint-env-gpu.txt（或 Pastebin 链接），附 IDE 三次构建的日志或截图；如果工具不在 PATH 或执行权限受限，记录原始报错即可，不修改系统安全设置。
-- 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**平板 Cxxdroid 的真实编译缓存、模块权限、GPU 版本和性能仍待验证。** 不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
+- 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**2027-01-01 平板实测：终端增量编译、并行构建、自定义 `.so` 两轮加载调用、CPU 合成及 GPU 检测均已通过。** Adreno 610 实际支持 OpenGL ES 3.2，最大纹理尺寸查询为 16384（不代表产品画布可分配该尺寸）。IDE 多文件程序已运行通过，但 IDE 是否保留编译缓存仍未确认；终端加载共享库不代表 IDE 图形进程已验证。已完成的终端/GPU 检测无需重复，只需补充 IDE 对象文件或编译日志。详见检测指南。不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
 
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 
