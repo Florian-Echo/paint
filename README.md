@@ -326,6 +326,21 @@ done
 
 确认无 FAILED 后，在同一目录执行 `sh run.sh`。测试自动创建隔离目录、比较完整构建与预编译复用构建，并验证动态加载及缺库回退。回传 REPORT_COPY / REPORT_PATH 的报告或 Pastebin 编号；最后应显示 PREBUILT_REUSE PASS 和 RESULT_EXIT=0。详情见 [预编译复用测试指南](tests/prebuilt_reuse/README.md)。桌面 GNU C++17 直接编译实验已通过，平板 CMake 及跨设备 Android 预编译兼容性仍待验证。
 
+### 10. 跨设备 Android ARM64 预编译库（独立终端测试）
+
+第 9 项同设备预编译复用已获平板验证，完整构建约 2s，复用构建约 1s（整秒计时，仅小样例）。本项从开发端直接提供以 Clang/LLD 19.1.7 交叉编译的 aarch64-linux-android21 .a/.so（自有无运行库依赖 C ABI）。平板只构建 host.cpp，不下载或重新编译 module.c。该实验不代表完整 C++ / NDK 库兼容。
+
+```sh
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cross-test" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cross-test" &&
+for f in README.md CMakeLists.txt host.cpp run.sh SHA256SUMS libpaint_reuse.a libpaint_reuse.so; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tests/prebuilt_cross/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
+```
+
+确认无 FAILED 后在同目录执行 `sh run.sh`。回传 REPORT_COPY / REPORT_PATH 中的报告或 Pastebin 编号。成功结果 CROSS_PREBUILT PASS / RESULT_EXIT=0。详情见 [跨设备预编译测试指南](tests/prebuilt_cross/README.md)。不影响正式版或动画预览。
+
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 
 ---

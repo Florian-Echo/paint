@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.6)
+project(PaintCrossProbe LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# No module source, no target that builds or downloads one.
+set(PAINT_PREBUILT_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE PATH "Verified prebuilt artifacts")
+add_library(paint_cross_static STATIC IMPORTED)
+set_target_properties(paint_cross_static PROPERTIES IMPORTED_LOCATION "${PAINT_PREBUILT_DIR}/libpaint_reuse.a")
+add_executable(PaintCrossProbe host.cpp)
+target_link_libraries(PaintCrossProbe PRIVATE paint_cross_static ${CMAKE_DL_LIBS})
