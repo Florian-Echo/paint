@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.6)
+project(PaintEnvModule LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_library(paint_env_probe SHARED probe.cpp)
+add_executable(PaintEnvModule module_test.cpp)
+target_link_libraries(PaintEnvModule PRIVATE ${CMAKE_DL_LIBS})
+add_dependencies(PaintEnvModule paint_env_probe)
