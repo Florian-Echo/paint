@@ -1,0 +1,4 @@
+{
+  global: paint_cpp_abi; paint_cpp_transform;
+  local: *;
+};

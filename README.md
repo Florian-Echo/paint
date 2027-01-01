@@ -341,6 +341,21 @@ done
 
 确认无 FAILED 后在同目录执行 `sh run.sh`。回传 REPORT_COPY / REPORT_PATH 中的报告或 Pastebin 编号。成功结果 CROSS_PREBUILT PASS / RESULT_EXIT=0。详情见 [跨设备预编译测试指南](tests/prebuilt_cross/README.md)。不影响正式版或动画预览。
 
+### 11. 跨设备 C++17 预编译库（独立终端测试）
+
+第 10 项外部无运行库依赖模块已通过平板实测（CROSS_PREBUILT PASS）。本项采用官方 NDK r21e Clang/LLD 9.0.9 生成 Android ARM64/API21 C++17 模块，内部使用 vector、string、排序、异常捕获和动态内存。静态归档使用平板 C++ 运行库链接；共享库内使用私有 NDK C++ 运行库，两条路径独立测试，ABI 只传基本类型及调用方缓冲区。
+
+```sh
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cpp-test" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cpp-test" &&
+for f in README.md CMakeLists.txt host.cpp run.sh SHA256SUMS libpaint_cpp.a libpaint_cpp.so; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tests/prebuilt_cpp/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
+```
+
+确认无 FAILED 后执行 `sh run.sh`。不要下载 module.cpp；平板只编译 host.cpp。回传 REPORT_COPY / REPORT_PATH 的报告或 Pastebin 编号；STATIC_RESULT PASS、DYNAMIC_RESULT PASS 和 CPP_PREBUILT PASS / RESULT_EXIT=0 为成功。静态路径出错仍继续动态测试。详情见 [C++17 预编译测试指南](tests/prebuilt_cpp/README.md)。开发端原生同源码回归通过，Android ARM64 库已编译并静态核验，平板执行仍待验证。
+
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 
 ---
