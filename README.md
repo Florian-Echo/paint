@@ -52,9 +52,15 @@ paint (main)
 │       ├── module_test/
 │       └── gpu_test/
 └── experiments/
-    └── multi_cpp/
-        ├── main.cpp
-        └── helper.cpp
+    ├── multi_cpp/
+    │   ├── main.cpp
+    │   └── helper.cpp
+    └── cmake_paint/       # 架构预览版，独立 CMake 工程
+        ├── CMakeLists.txt
+        ├── paint.cpp
+        ├── hp1.hpp … hp9.hpp
+        ├── hp2.cpp … hp12.cpp
+        └── README.md
 ```
 
 | 目录 / 文件 | 作用 | 平板正常使用是否需要 |
@@ -66,6 +72,7 @@ paint (main)
 | tests/ | 自动化功能回归测试 | 不需要 |
 | tests/environment/ | 平板增量编译、动态模块、GPU 和有界性能检测 | 仅本次环境检测需要 |
 | experiments/multi_cpp/ | 原来的 Cxxdroid 多文件协作测试 | 不需要 |
+| experiments/cmake_paint/ | CMake 独立编译架构预览 | 仅测试预览版需要 |
 
 ### 3. 下载、更新与启动正式程序
 
@@ -168,7 +175,26 @@ done
 - 确认下载完整，执行 `sh run_terminal.sh`，生成终端构建、动态模块及 CPU 合成报告。
 - 按 [完整环境检测指南](tests/environment/README.md) 在独立的 paint-environment/build_test/、paint-environment/gpu_test/ 中尝试 IDE 测试。已搬到 paint-env-build/、paint-env-gpu/ 的用户可继续使用原有副本，无需重复下载。检测 IDE 缓存、GLES、FBO、纹理上传和图层混合；IDE 对 CMake 项目的支持仍待实测。
 - 回传 Paint-env-terminal-*.txt、Paint-env-gpu.txt（或 Pastebin 链接），附 IDE 三次构建的日志或截图；如果工具不在 PATH 或执行权限受限，记录原始报错即可，不修改系统安全设置。
-- 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**2027-01-01 平板实测：终端增量编译、并行构建、自定义 `.so` 两轮加载调用、CPU 合成及 GPU 检测均已通过。** Adreno 610 实际支持 OpenGL ES 3.2，最大纹理尺寸查询为 16384（不代表产品画布可分配该尺寸）。IDE 多文件程序已运行通过，但 IDE 是否保留编译缓存仍未确认；终端加载共享库不代表 IDE 图形进程已验证。已完成的终端/GPU 检测无需重复，只需补充 IDE 对象文件或编译日志。详见检测指南。不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
+- 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**2027-01-01 平板实测：终端增量编译、并行构建、自定义 `.so` 两轮加载调用、CPU 合成及 GPU 检测均已通过。** Adreno 610 实际支持 OpenGL ES 3.2，最大纹理尺寸查询为 16384（不代表产品画布可分配该尺寸）。IDE 多文件程序已运行通过，但 IDE 是否保留编译缓存仍未确认；终端加载共享库不代表 IDE 图形进程已验证。已完成的终端/GPU 检测无需重复。第三次 IDE 运行也通过，但日志缺少编译信息；不再阻塞开发，改用已验证的终端增量构建作为后备。详见检测指南。不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
+
+### 7. CMake 架构预览 1（独立实验，PT3 格式不变）
+
+新增 [experiments/cmake_paint/](experiments/cmake_paint/README.md)，不覆盖正式版 src/。本阶段不增加绘画功能、不改用 GLES、不改变工程格式。主程序及 11 个辅助实现文件独立编译，高频像素操作和模板保留内联。预览版使用独立偏好目录，避免覆盖稳定版自动存档。
+
+在平板终端直接下载全部 22 个文件到 files/paint-cmake/：
+
+```sh
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cmake" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cmake" &&
+for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/cmake_paint/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
+```
+
+- 通过 Cxxdroid CMake/SDL 图形项目入口运行，不能只编译 paint.cpp。先以测试画布验证启动、画笔、撤回、图层、选区、调色、PT3 保存再打开。若 TTF 库未检测到，则使用内置字形。
+- 终端增量构建命令、模块清单与验证方法见 [预览版详细指南](experiments/cmake_paint/README.md)。保留构建缓存；IDE 缓存复用尚未确认。
+- 桌面独立编译链接、原五项功能回归和 Make 增量检查已通过；本环境无 CMake 可执行文件，CMake 配置和安卓 SDL 特殊链接仍需平板验证。稳定版和升级器无需重新下载。
 
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 
