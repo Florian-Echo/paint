@@ -51,11 +51,12 @@ paint (main)
     ├── multi_cpp/
     │   ├── main.cpp
     │   └── helper.cpp
-    └── cmake_paint/       # 架构预览版，独立 CMake 工程
+    ├── cmake_paint/       # 架构预览版，独立 CMake 工程
+    └── loading_paint/     # 后台任务、模块加载及动画预览
         ├── CMakeLists.txt
-        ├── paint.cpp
-        ├── hp1.hpp … hp9.hpp
-        ├── hp2.cpp … hp12.cpp
+        ├── codec_module.cpp
+        ├── paint.cpp、hp*.hpp、hp*.cpp
+        ├── task_test.cpp
         └── README.md
 ```
 
@@ -70,6 +71,7 @@ paint (main)
 | tests/environment/ | 平板增量编译、动态模块、GPU 和有界性能检测 | 仅本次环境检测需要 |
 | experiments/multi_cpp/ | 原来的 Cxxdroid 多文件协作测试 | 不需要 |
 | experiments/cmake_paint/ | CMake 独立编译架构预览 | 仅测试预览版需要 |
+| experiments/loading_paint/ | 后台任务、动态模块及动画预览 | 仅本次实验需要 |
 
 ### 3. 下载、更新与启动正式程序
 
@@ -189,6 +191,21 @@ cmake --build "$TMPDIR/paint-build" --parallel 2 --verbose
 ```
 
 随后重复最后一行即可增量构建。不要删除缓存；IDE 和终端缓存可能不同。高频像素操作与模板继续保留内联。SDL2_ttf 由 CMake 检测，缺失时用内置字形。
+
+### 8. 动态加载与动画预览 1（独立实验）
+
+基于 v0.6/PT3。手动 PNG/PT3、图片码保存、打开和剪贴板编码在后台执行；可选 CRC32 共享模块按需加载、校验和关闭，无法加载就自动回退。A+B 绘制与呼吸、A+C 绘制与流光随机选择，不人为延长加载。BMP 与自动保存暂时同步。正式版 src/ 不变，预览程序和数据分别在 files/paint-loading/、Download/paint/loading-preview/。
+
+```sh
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp13.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp codec_module.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
+```
+
+共 27 个构建文件，使用 CMake/SDL 图形项目运行。Files 面板下方可查看 Codec: Dynamic module 或 Built-in fallback，日志中有模块、任务、动画状态。测试保存/打开及画作一致性。桌面动态模块、内置回退、后台结果、动画帧和原功能回归测试均已执行；Cxxdroid 图形模块权限、CMake 特殊链接和动画观感仍待平板确认。详情见 [加载预览测试指南](experiments/loading_paint/README.md)。
 
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 

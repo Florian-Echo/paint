@@ -1,0 +1,75 @@
+#include "hp7.hpp"
+#include <random>
+
+namespace paint {
+bool App::beginTask(int id,const string& path){
+    if(busy()||down)return false;
+    string input;
+    if(id==42){
+        char* raw=SDL_GetClipboardText();
+        if(raw){
+            if(strlen(raw)<=20*1024*1024)input=raw;
+            SDL_free(raw);
+        }
+    }
+    task.id=id;
+    static std::mt19937 rng(static_cast<unsigned>(SDL_GetPerformanceCounter()));
+    task.variant=int(rng()%2);
+    task.started=SDL_GetTicks();
+    task.done.store(false,std::memory_order_relaxed);
+    task.result=TaskResult{};
+    task.active=true;
+    const Canvas* source=&c;
+    Brush snapshot=brush;
+    int chosenSlot=slot;
+    try{
+        task.worker=std::thread([this,id,path,input=move(input),source,snapshot,chosenSlot](){
+            try{task.result=executeTask(id,path,input,*source,snapshot,chosenSlot);}
+            catch(...){task.result.ok=false;}
+            task.done.store(true,std::memory_order_release);
+        });
+    }catch(...){
+        task.active=false;
+        return false; // use the existing synchronous action if thread creation fails
+    }
+    refresh=true;
+    return true;
+}
+
+void App::finishTask(bool wait){
+    if(!task.active)return;
+    if(!wait&&!task.done.load(std::memory_order_acquire))return;
+    if(task.worker.joinable())task.worker.join();
+    task.active=false;
+    auto result=move(task.result);
+    lastCodec=result.module?"Dynamic module":"Built-in fallback";
+    SDL_Log("PAINT_CODEC %s; TASK %d %s; ANIMATION %s; %s",
+            result.module?"MODULE_OK":"BUILTIN_FALLBACK",task.id,result.ok?"PASS":"FAIL",
+            task.variant==0?"A+B":"A+C",result.moduleNote.c_str());
+    if(task.id==40||task.id==41){
+        if(result.ok)status=SDL_SetClipboardText(result.clipboard.c_str())==0?"Copied":"Copy failed";
+        else status=result.message;
+    }else{
+        status=result.message.empty()?"Background task failed":result.message;
+        if(result.ok&&task.id==34)edited=false;
+        if(result.ok&&result.incoming){
+            history=History();clearSelection();selecting=false;
+            c=move(*result.incoming);brush=result.brush;
+            SDL_DestroyTexture(tex);tex=nullptr;
+            zoom=1;dx=dy=0;edited=task.id!=37;autoPending=false;
+        }
+    }
+    // Ignore input that happened while frozen; a fresh finger-down is needed.
+    fingers.clear();down=false;slider=-1;pinching=false;
+    touchStarted=false;ignoreTouch=false;refresh=true;
+}
+
+void App::renderLoading(){
+    auto elapsed=SDL_GetTicks()-task.started;
+    drawLoader(ren,elapsed,task.variant,dark);
+    string text=(task.id==34||task.id==35||task.id==43)?"Saving":
+        (task.id==40||task.id==41)?"Encoding":"Opening";
+    label({360,497,480,50},text,dark?white:black);
+    SDL_RenderPresent(ren);
+}
+}
