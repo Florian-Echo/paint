@@ -192,20 +192,32 @@ cmake --build "$TMPDIR/paint-build" --parallel 2 --verbose
 
 随后重复最后一行即可增量构建。不要删除缓存；IDE 和终端缓存可能不同。高频像素操作与模板继续保留内联。SDL2_ttf 由 CMake 检测，缺失时用内置字形。
 
-### 8. 动态加载与动画预览 1（独立实验）
+### 8. 动态加载与动画预览 2（独立实验）
 
-基于 v0.6/PT3。手动 PNG/PT3、图片码保存、打开和剪贴板编码在后台执行；可选 CRC32 共享模块按需加载、校验和关闭，无法加载就自动回退。A+B 绘制与呼吸、A+C 绘制与流光随机选择，不人为延长加载。BMP 与自动保存暂时同步。正式版 src/ 不变，预览程序和数据分别在 files/paint-loading/、Download/paint/loading-preview/。
+基于 v0.6/PT3。六重交织路径定稿完整移植为 A+B（同步绘制、呼吸）和 A+C（同步绘制、65% 银色基线、六束固定闭环同步流光）。后台手动 PNG/PT3、图片码相关任务仍可选 CRC32 按需共享模块；无法加载则回退；不人为延长加载。正式 src/ 不变，预览程序和数据分别在 files/paint-loading/、Download/paint/loading-preview/。
+
+首次完整下载 29 个构建文件：
 
 ```sh
 mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
 cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
-for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp13.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp codec_module.cpp; do
+for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp13.hpp hp16.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp hp16.cpp codec_module.cpp; do
   curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" &&
   mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
 done
 ```
 
-共 27 个构建文件，使用 CMake/SDL 图形项目运行。Files 面板下方可查看 Codec: Dynamic module 或 Built-in fallback，日志中有模块、任务、动画状态。测试保存/打开及画作一致性。桌面动态模块、内置回退、后台结果、动画帧和原功能回归测试均已执行；Cxxdroid 图形模块权限、CMake 特殊链接和动画观感仍待平板确认。详情见 [加载预览测试指南](experiments/loading_paint/README.md)。
+如果上一版预览 1 已经能运行，**只更新以下 10 个文件（含新增 hp16.hpp、hp16.cpp）**：
+
+```sh
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+for f in CMakeLists.txt paint.cpp hp7.hpp hp7.cpp hp12.cpp hp13.hpp hp14.cpp hp15.cpp hp16.hpp hp16.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
+```
+
+使用 CMake/SDL 图形项目方式运行。Code → Animation Preview 可以选择 A+B/A+C、重播、关闭并切换强制 Fallback；不涉及真实磁盘任务。底部显示实际 SDL 后端（SDL mesh / opengles2 / accelerated 或 SDL span fallback 等）。新动画的几何、同步、画布隔离、桌面 GLES 同后端 readback、动态模块与五项原回归通过；**平板实际后端及动画观感待测试**。不会覆盖正式版画作。完整步骤见 [加载预览测试指南](experiments/loading_paint/README.md)。
 
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 

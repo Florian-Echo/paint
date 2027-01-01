@@ -120,6 +120,7 @@ void App::preview(SDL_Rect d){
 
 void App::render(){
         if(busy()){renderLoading();return;}
+        if(animationPreview){renderAnimationPreview();return;}
         paper=dark?0xff293349:white;fg=dark?white:black;bg=dark?0xff121b2c:0xffedf1f8;
         color(bg);SDL_RenderClear(ren);buttons.clear();
         rect(area,dark?0xff080f1d:0xffd5ddeb);
@@ -218,6 +219,7 @@ void App::render(){
                 btn(290,355,300,"Save image code",43);btn(610,355,300,"Open image code",44);
                 label({275,430,650,46},"Paint-"+to_string(slot)+".txt   /   change slot in Files",fg);
                 label({275,485,650,48},"For long codes, share the file instead.",fg);
+                btn(290,537,620,"Animation Preview",51);
             }else{
                 label({275,244,650,64},(pendingAction>=34&&pendingAction<=36)||pendingAction==43?
                     "Overwrite this file?":"Replace the current drawing?",fg);
@@ -233,7 +235,7 @@ void App::mark(){
     }
 
 void App::autosave(){
-        if(busy()||!autoPending||down)return;
+        if(busy()||animationPreview||!autoPending||down)return;
         bool saved=saveFile(dir+"Paint-auto.paint",projectCode(c,brush));
         status=saved?"Autosaved":"Autosave failed";
         autoPending=false;refresh=true;
@@ -241,6 +243,19 @@ void App::autosave(){
 
 void App::action(int id,bool confirmed){
         if(busy())return;
+        if(animationPreview){
+            if(id==52||id==53){previewVariant=id-52;previewStarted=SDL_GetTicks();}
+            else if(id==54)previewStarted=SDL_GetTicks();
+            else if(id==55){animationPreview=false;buttons.clear();}
+            else if(id==56){forceLoaderFallback=!forceLoaderFallback;}
+            refresh=true;return;
+        }
+        if(id==51){
+            if(down)return;
+            animationPreview=true;forceLoaderFallback=false;
+            previewVariant=0;previewStarted=SDL_GetTicks();buttons.clear();refresh=true;
+            return;
+        }
         if(id<8){selecting=false;clearSelection();brush.tool=Tool(id);return;}
         if(id==10||id==11||id==12){menu=id-9;return;}
         if(id==13||id==14){
@@ -323,6 +338,7 @@ void App::action(int id,bool confirmed){
 
 void App::close(){
         finishTask(true);
+        animationPreview=false; // normal exit still preserves pending edits
         release();autosave();
 #ifdef PAINT_TTF
         if(font)TTF_CloseFont(font);

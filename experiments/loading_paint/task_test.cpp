@@ -47,8 +47,8 @@ int main(int argc,char** argv){
         drawLoader(app.ren,t,variant,false);SDL_RenderPresent(app.ren);
         return crc(string(static_cast<const char*>(screen->pixels),screen->pitch*screen->h),0,screen->pitch*screen->h);
     };
-    auto a=frame(200,0);auto b=frame(800,0);auto d=frame(1000,0);
-    auto x=frame(800,1);auto y=frame(1000,1);
+    auto a=frame(200,0);auto b=frame(2350,0);auto d=frame(2850,0);
+    auto x=frame(3150,1);auto y=frame(3650,1);
     assert(a!=b&&b!=d&&x!=y&&b!=x);
     app.close();
     SDL_DestroyRenderer(app.ren);SDL_FreeSurface(screen);SDL_Quit();

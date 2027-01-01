@@ -26,5 +26,5 @@ struct TaskState {
 };
 bool backgroundAction(int id);
 TaskResult executeTask(int id,const string& path,const string& input,const Canvas& canvas,Brush brush,int slot);
-void drawLoader(SDL_Renderer* renderer,Uint32 elapsed,int variant,bool dark);
+string drawLoader(SDL_Renderer* renderer,Uint32 elapsed,int variant,bool dark,bool forceFallback=false);
 }

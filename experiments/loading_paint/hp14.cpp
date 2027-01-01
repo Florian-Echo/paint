@@ -3,7 +3,7 @@
 
 namespace paint {
 bool App::beginTask(int id,const string& path){
-    if(busy()||down)return false;
+    if(busy()||animationPreview||down)return false;
     string input;
     if(id==42){
         char* raw=SDL_GetClipboardText();
@@ -66,10 +66,31 @@ void App::finishTask(bool wait){
 
 void App::renderLoading(){
     auto elapsed=SDL_GetTicks()-task.started;
-    drawLoader(ren,elapsed,task.variant,dark);
+    auto backend=drawLoader(ren,elapsed,task.variant,dark);
+    if(loaderBackend!=backend){loaderBackend=backend;SDL_Log("PAINT_ANIMATION_BACKEND %s",backend.c_str());}
     string text=(task.id==34||task.id==35||task.id==43)?"Saving":
         (task.id==40||task.id==41)?"Encoding":"Opening";
-    label({360,497,480,50},text,dark?white:black);
+    label({360,490,480,50},text,white);
     SDL_RenderPresent(ren);
+}
+
+void App::renderAnimationPreview(){
+    auto backend=drawLoader(ren,SDL_GetTicks()-previewStarted,previewVariant,dark,forceLoaderFallback);
+    if(loaderBackend!=backend){loaderBackend=backend;SDL_Log("PAINT_ANIMATION_BACKEND %s",backend.c_str());}
+    // No canvas textures, worker task, saving or file access in this preview.
+    const Color oldPaper=paper, oldFg=fg;
+    paper=0xff303941;fg=white;
+    buttons.clear();
+    label({180,45,840,48},"Animation Preview",white);
+    label({160,475,880,43},previewVariant==0?"A+B  /  Breathing":"A+C  /  Flow",white);
+    btn(152,535,180,"A+B",52,previewVariant==0);
+    btn(344,535,180,"A+C",53,previewVariant==1);
+    btn(536,535,180,"Replay",54);
+    btn(728,535,320,"Close",55);
+    btn(375,599,450,forceLoaderFallback?"Fallback ON":"Fallback OFF",56,forceLoaderFallback,40);
+    label({140,650,920,31},backend,white);
+    for(const auto& b:buttons)drawButton(b);
+    paper=oldPaper;fg=oldFg;
+    SDL_RenderPresent(ren);refresh=false;
 }
 }

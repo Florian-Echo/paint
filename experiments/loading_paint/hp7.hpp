@@ -32,7 +32,7 @@ struct App {
     bool touchStarted=false,ignoreTouch=false,pinching=false;
     Uint32 changed=0;
     string dir,status="Ready";
-    Color paper,fg,bg,accent=0xff385bc9;
+    Color paper=white,fg=black,bg=0xffedf1f8,accent=0xff385bc9;
     void init(bool probe=true);
     void color(Color v);
     void rect(SDL_Rect r,Color v);
@@ -101,6 +101,12 @@ struct App {
     string lastCodec="Not loaded yet";
     TaskState task;
     bool asyncEnabled=false;
+    // Preview is independent of the canvas, saving, and the background worker.
+    bool animationPreview=false,forceLoaderFallback=false;
+    int previewVariant=0;
+    Uint32 previewStarted=0;
+    string loaderBackend;
+    void renderAnimationPreview();
     bool busy()const{return task.active;}
     bool beginTask(int id,const string& path);
     void finishTask(bool wait=false);

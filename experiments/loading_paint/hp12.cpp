@@ -6,6 +6,11 @@ void App::press(int x,int y){
         if(busy())return;
         refresh=true;
         SDL_Point pt{x,y};
+        if(animationPreview){
+            // Only the explicit preview controls are interactive.
+            for(const auto& b:buttons)if(SDL_PointInRect(&pt,&b.r)){int id=b.action;action(id);return;}
+            return;
+        }
         for(auto& b:buttons)if(SDL_PointInRect(&pt,&b.r)){
             if(b.action==245)layerName.clear();
             else if(b.action>=199)layerAction(b.action);
@@ -51,7 +56,7 @@ void App::press(int x,int y){
     }
 
 void App::motion(int x,int y){
-        if(busy())return;
+        if(busy()||animationPreview)return;
         if(slider>=0){adjust(x,y);refresh=true;return;}
         if(!down)return;
         refresh=true;
@@ -74,7 +79,7 @@ void App::motion(int x,int y){
     }
 
 void App::release(){
-        if(busy())return;
+        if(busy()||animationPreview)return;
         slider=-1;
         if(down&&selecting){
             if(dragSelection){
@@ -131,7 +136,7 @@ void App::touch(const SDL_TouchFingerEvent& e){
             }else{
                 cancelInput();
                 ignoreTouch=true;
-                pinching=fingers.size()==2&&!menu&&inArea(fingers[0].p)&&inArea(fingers[1].p);
+                pinching=fingers.size()==2&&!menu&&!animationPreview&&inArea(fingers[0].p)&&inArea(fingers[1].p);
             }
             return;
         }

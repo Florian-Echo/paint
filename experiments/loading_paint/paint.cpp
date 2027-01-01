@@ -37,9 +37,9 @@ int main(int argc,char** argv){
             }
             continue;
         }
-        if(app.refresh)app.render();
+        if(!background&&(app.refresh||app.animationPreview))app.render();
         SDL_Event e;
-        if(SDL_WaitEventTimeout(&e,100)){
+        if(SDL_WaitEventTimeout(&e,app.animationPreview?16:100)){
             int batch=0;
             do{
                 switch(e.type){
@@ -71,7 +71,8 @@ int main(int argc,char** argv){
                             break;
                         }
                         if(e.key.keysym.sym==SDLK_ESCAPE||e.key.keysym.sym==SDLK_AC_BACK){
-                            if(app.menu){app.menu=0;app.refresh=true;}else run=false;
+                            if(app.animationPreview)app.action(55);
+                            else if(app.menu){app.menu=0;app.refresh=true;}else run=false;
                         }
                         break;
                     case SDL_FINGERDOWN:
@@ -92,7 +93,7 @@ int main(int argc,char** argv){
                 if(app.busy()||(app.refresh&&!app.down&&!app.pinching))break;
             }while(run&&++batch<12&&SDL_PollEvent(&e));
         }
-        if(!app.busy()&&app.autoPending&&!app.down&&app.fingers.empty()&&SDL_GetTicks()-app.changed>5000)app.autosave();
+        if(!app.busy()&&!app.animationPreview&&app.autoPending&&!app.down&&app.fingers.empty()&&SDL_GetTicks()-app.changed>5000)app.autosave();
     }
     app.close();
     SDL_DestroyRenderer(app.ren);SDL_DestroyWindow(win);SDL_Quit();

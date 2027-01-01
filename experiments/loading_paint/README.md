@@ -1,4 +1,4 @@
-# Paint 动态加载与动画预览 1（基于 v0.6 / PT3）
+# Paint 动态加载与动画预览 2（基于 v0.6 / PT3，定稿六重同步动画）
 
 独立实验，不覆盖正式版 files/paint/ 或正式作品 Download/paint/ 的保存槽。预览程序放 files/paint-loading/；Android 预览画作仅放 Download/paint/loading-preview/（如果不可写则提示错误）。
 
@@ -7,30 +7,54 @@
 ```sh
 mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
 cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
-for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp13.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp codec_module.cpp; do
+for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp13.hpp hp16.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp hp16.cpp codec_module.cpp; do
   curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" &&
   mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
 done
 ```
 
-完整 27 个构建文件，同一层级。task_test.cpp 为桌面回归测试，不要下载至 IDE 工程目录。使用与 v0.6 相同的 CMake/SDL 图形项目方式运行，不要单独编译 paint.cpp 或 codec_module.cpp。
+完整 29 个构建文件，同一层级。task_test.cpp、animation_test.cpp 为桌面回归测试，不要下载至 IDE 工程目录。使用与 v0.6 相同的 CMake/SDL 图形项目方式运行，不要单独编译 paint.cpp 或 codec_module.cpp。
 
-## 2. 测试动态模块和功能
+### 已成功运行预览 1 的用户：只更新 10 个构建文件
+
+先退出预览程序，确认原有 27 文件齐全。下面会直接更新 files/paint-loading/，包括新增 hp16.hpp、hp16.cpp；所有下载完成后再打开 CMake 图形项目，不需要重新下载正式 Paint。
+
+```sh
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+for f in CMakeLists.txt paint.cpp hp7.hpp hp7.cpp hp12.cpp hp13.hpp hp14.cpp hp15.cpp hp16.hpp hp16.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
+```
+
+## 2. 先独立预览动画
+
+在主界面点击 **Code → Animation Preview**。A+B / A+C 分别播放绘制+呼吸、绘制+流光；Replay 从头重播；Close 或返回键回到原界面。预览不打开、保存、编码作品，不运行后台任务，不修改画布、笔刷、历史或选择。原本尚未完成的自动保存会在退出预览后按原逻辑继续。
+
+- A：六条交织线路同时从内侧起笔，正常绘制时长约 1.85 秒；B：绘制后柔和呼吸（约 2.5% 缩放幅度）；C：绘制后 0.85 秒平滑交接，六束光沿同一闭合路径的六个 60° 旋转副本完全同步。中心不额外绕步，角点略减速缩短光尾，基线 65% 与峰值 100%。
+- 亮/暗主题分别用深蓝灰/深灰背景保持银色光束可辨。正常后台任务仍随机 A+B/A+C；短任务完成便立即恢复使用，不强制播完或另行增加等待。
+- 底部显示实际渲染后端，也写入 SDL 日志 `PAINT_ANIMATION_BACKEND`。如果 SDL2 ≥2.0.18 且支持公开的 RenderGeometry，使用 SDL 三角网格；若显示 `SDL mesh / opengles2 / accelerated`，网格由 SDL 自身的 GLES2 后端提交。未直接操作 SDL 的 GL 状态，也未创建额外 context。**这是同一渲染后端的 GLES 试点，不是自定义 GLSL 或全面 GPU 重写。**
+- `SDL span fallback` 表示旧 SDL2 或几何接口不可用时自动使用 SDL 批量扫描线。Fallback ON 可强制体验同一套路径的回退渲染；再次点击 OFF 恢复自动选择，不影响真实任务或画布。基础亮度、同步曲线、闭环数据共享；两种后端边缘像素可能略不同。
+- 建议先把 A、B、C 各看一遍（C 看 2～3 圈，切换 Fallback ON 对照），然后 Close，确认可继续正常绘画。如有问题给出底部后端文字、错误、观感或录屏。无需特意制造慢磁盘任务。
+
+## 3. 测试动态模块和功能
 
 1. 创建画布，画几笔，Files > Save Project，再用 Open Project 打开。在 Files 底部查看 Codec 状态：
    - Dynamic module：本次任务成功加载自行构建的 paint_codec 共享库、验证 ABI 1 和标准 CRC32 自检，并随后关闭句柄。
    - Built-in fallback：本次模块未启用或不能加载，改用原内置 CRC 算法。工程格式及输出功能完全相同。
    - Not loaded yet：尚未启动支持的后台任务。
 2. Save PNG / Open PNG、Code > Save image code / Open image code、Copy image / Copy project、Paste code from clipboard 也走后台任务；检查图像和图层与原画一致。复制短码仍在 GUI 线程调用 SDL 剪贴板，过长码仍提示使用文件。
-3. 使用 1920×1080 或 2560×1440 的复杂测试画作、多个正常图层，反复保存和打开，观察两个动画随机出现。A+B 是六圈图标逐渐绘成后呼吸，A+C 是绘成后流光。短任务可能来不及看到完整动画，正常；没有人为等待。
+3. 使用 1920×1080 或 2560×1440 的复杂测试画作、多个正常图层，反复保存和打开，观察两个动画随机出现。A+B 是六条交织轮廓同步绘成后呼吸，A+C 是绘成后六束同步流光。短任务可能来不及看到完整动画，正常；没有人为等待。
 4. 操作期间暂时锁定画布编辑，避免后台读写竞态；返回后继续绘画。关闭程序时先等待正在进行的任务完成。不新增画布副本来保存，打开作品仍会使用原本的解码内存。
 5. 保存目录必须为 /sdcard/Download/paint/loading-preview/。不覆盖正式版数据。BMP、空闲自动存档暂时保持同步，避免本次同时修改其生命周期及 SDL Surface 操作。
 6. 回传运行情况或 Pastebin 编号。重点记录 CMake/clang 报错，以及 SDL 日志 PAINT_CODEC MODULE_OK / BUILTIN_FALLBACK、TASK ... PASS/FAIL、ANIMATION A+B/A+C。即使模块加载失败，应用仍应能正确保存打开。
 
-## 3. 模块无法构建或加载时
+## 4. 模块无法构建或加载时
 
 CMake 额外构建自身的 libpaint_codec.so（平台后缀由 CMake 确定），使用目标的实际绝对路径。应用仅加载此次源码所配置的模块目标，不搜索 Download，不下载外部模块。Cxxdroid 图形项目构建环境与终端不同；若共享库目标编译或链接失败，可将 CMakeLists.txt 内 option(PAINT_BUILD_CODEC_MODULE ... ON) 的 ON 改成 OFF，并重新配置（若已缓存 ON，使用新的独立 build 目录或通过 -DPAINT_BUILD_CODEC_MODULE=OFF 配置；不删除旧版工程或修改系统权限）。如只是运行时 fallback，无需关闭选项，先回报原因。当前模块是 CRC32 试点，而不是把全部绘画代码动态化，也不保证缩短编译时间。
 
-## 4. 验证状态
+## 5. 验证状态
 
-GNU C++17 + SDL2 桌面实际分别编译了模块与主程序；模块加载与缺失两条路径、PT3/PNG/图片码一致性、后台任务完成及禁止编辑、两种动画帧变化测试均通过。正式 v0.6 的 core、layers、selection、tiles、ui 回归测试也针对本预览执行。桌面无 CMake 可执行文件，Cxxdroid 图形进程的模块加载、CMake 特殊链接、动画观感及性能需实际平板验证。仍使用 SDL2 渲染，并未引入 GLES 3.2。
+桌面 Linux 用 CMake 3.20.5、GNU C++17、SDL2 实际构建；CMake 共享 CRC 模块与内置回退、后台任务、PT3/PNG/图片码一致性及冻结编辑测试，core、layers、selection、tiles、ui 五项回归均通过。新增定稿几何路径、闭环、六重旋转同步、长时间无漂移、65%基线、双路径帧变化、预览控件和画布隔离测试；SDL 软件渲染与强制扫描线均验证。桌面 Mesa 软件 GL 通过 SDL 自身 opengles2 renderer 的网格和回退实际渲染读回。另用 SDL2 2.0.16 头文件构建回退实现并在桌面 SDL runtime 验证（不等于旧版真机执行）。不用新 GL context，也不引入 GLES 3.2 专属接口。
+
+**待平板复测**：新动画的观感、GPU/SDL 真实后端、Cxxdroid CMake 图形链接与 CRC 模块加载能力、触控退出/重播、性能。此前预览 1 已由用户运行通过；新预览 2 需实际平板测试。正式版 v0.6 / PT3 与文件隔离规则不变。

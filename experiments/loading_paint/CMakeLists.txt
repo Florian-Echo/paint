@@ -11,7 +11,7 @@ endif()
 # Explicit translation units: do not include .cpp files or use a unity build.
 set(PAINT_SOURCES
     paint.cpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp
-    hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp)
+    hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp hp16.cpp)
 add_executable(PaintLoadingPreview ${PAINT_SOURCES})
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(PaintLoadingPreview PRIVATE $<$<CONFIG:Release>:-O2>)
