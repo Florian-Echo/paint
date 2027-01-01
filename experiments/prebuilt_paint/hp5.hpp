@@ -1,14 +1,8 @@
 #pragma once
 #include "hp4.hpp"
-#ifdef PAINT_CONSOLE_ONLY
-#include <dlfcn.h>
-#else
-#if __has_include(<SDL2/SDL.h>)
-#include <SDL2/SDL.h>
-#else
-#include <SDL.h>
-#endif
-#endif
+// No platform header here: hp5.hpp declares no SDL or dlfcn type, so the
+// class layout is identical for PAINT_CONSOLE_ONLY and SDL builds.
+// The platform includes moved to the .cpp files that actually use them.
 namespace paint {
 // Load system zlib without requiring a separate linker flag in Cxxdroid.
 struct Zlib {

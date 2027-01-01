@@ -7,9 +7,9 @@ C++17，SDL2，离线多图层绘画。SDL_ttf 可选，无法读取字体时使
 当前版本：**v0.6（CMake 独立编译）** · 工程存储版本：**PT3**。
 每次发布新版本时同步更新本节的版本号、目录结构、下载文件清单（注明新增或修改项）、安装与测试步骤以及工程格式升级方式。后文保留详细功能说明。
 
-### 最新实验：预编译 Paint（独立测试版 1）
+### 最新实验：预编译 Paint（独立测试版 1.1）
 
-正式版 v0.6 不变。新实验将 PNG/IM1/PT3 编解码和动画数学模块预编译为 ARM64 静态库，将现有 CRC 模块预编译为动态库。首次运行时间和真机兼容性仍待验证。
+正式版 v0.6 不变。新实验将 PNG/IM1/PT3 编解码和动画数学模块预编译为 ARM64 静态库，将现有 CRC 模块预编译为动态库。v1 真机已通过：首次 Run 约25–30秒（体感），再次不足1秒，Boot 约130ms，Zlib 延迟加载正常。v1.1 集成 MiniMax 的头文件精简与可选项目 PCH；预编译库不变，尚待平板对照测试。
 
 在 Cxxdroid 终端执行：
 
@@ -28,6 +28,23 @@ echo "PAINT PREBUILT DOWNLOAD OK"
 ```
 
 确认两项校验 OK 后，打开 `files/paint-prebuilt/` 的 CMake/SDL 图形工程并点击 Run。不要单独编译 paint.cpp。记录首次/再次 Run 时间、Files 的 Boot 和 Zlib；测试 PNG/PT3/IM1 保存打开和动画预览。作品独立存储于 `/sdcard/Download/paint/prebuilt-preview/`。参见 [独立预编译预览说明](experiments/prebuilt_paint/README.md)。
+
+已有 v1 的用户只需更新 8 个文件（不重新下载二进制库）：
+
+```sh
+(
+set -e
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-prebuilt"
+for f in CMakeLists.txt hp1.hpp hp5.hpp hp6.cpp hp7.hpp hp7.cpp hp13.hpp hp15.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/prebuilt_paint/$f" -o "$f.tmp"
+  if cmp -s "$f.tmp" "$f"; then rm "$f.tmp"; else mv "$f.tmp" "$f"; fi
+done
+sha256sum -c SHA256SUMS
+echo "PAINT HEADER UPDATE OK"
+)
+```
+
+先按默认 STDLIB 模式测试，再在 CMake 配置中传入 `-DPAINT_PCH_MODE=PROJECT` 测试扩展 PCH。若 Cxxdroid IDE 不支持传参，可在 CMakeLists.txt 的 `set_property(CACHE PAINT_PCH_MODE PROPERTY STRINGS STDLIB PROJECT)` 后增加一行 `set(PAINT_PCH_MODE "PROJECT")`；切回时删除该行并将缓存设回 STDLIB（或显式设置 STDLIB）。保留正式版和原预览的缓存及作品，只有同等干净构建条件下的首次计时可直接比较。正常更新触发的重编耗时单独记录。
 
 ### 1. 获取最新版 README
 

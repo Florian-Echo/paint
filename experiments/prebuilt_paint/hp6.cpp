@@ -1,4 +1,11 @@
 #include "hp6.hpp"
+#ifndef PAINT_CONSOLE_ONLY
+#if __has_include(<SDL2/SDL.h>)
+#include <SDL2/SDL.h>
+#else
+#include <SDL.h>
+#endif
+#endif
 
 namespace paint {
 

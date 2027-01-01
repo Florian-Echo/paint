@@ -1,4 +1,4 @@
-# Paint 预编译独立预览 1（Android ARM64 / C++17）
+# Paint 预编译独立预览 1.1（Android ARM64 / C++17）
 
 基于 main 提交 898baf6 的 loading_paint。正式 v0.6 与既有动画预览都不修改，独立作品目录 /sdcard/Download/paint/prebuilt-preview/。动画路径/参数/渲染器原样保留。
 
@@ -20,7 +20,17 @@ echo "PAINT PREBUILT DOWNLOAD OK"
 )
 ```
 
-等待两项哈希 OK 和 PAINT PREBUILT DOWNLOAD OK。打开 files/paint-prebuilt 内的 **CMake/SDL 图形工程**，运行 CMakeLists.txt 对应目标 PaintPrebuiltPreview，而非单独编译 paint.cpp。无需下载模块源码 hp5.cpp、hp8.cpp、hp16.cpp、codec_module.cpp；CMake 导入现成产物，不会编译它们。保留构建缓存。PCH 缓存机制与旧预览相同。
+等待两项哈希 OK 和 PAINT PREBUILT DOWNLOAD OK。打开 files/paint-prebuilt 内的 **CMake/SDL 图形工程**，运行 CMakeLists.txt 对应目标 PaintPrebuiltPreview，而非单独编译 paint.cpp。无需下载模块源码 hp5.cpp、hp8.cpp、hp16.cpp、codec_module.cpp；CMake 导入现成产物，不会编译它们。保留构建缓存。默认标准库 PCH 与 v1 一致；v1.1 支持另选项目 PCH。
+
+## v1.1：头文件精简与 PCH 模式（MiniMax 协作）
+
+已将 SDL_ttf 与平台专用头下推到实际调用位置，保留控制台源码回退。字体句柄在 App 内以不透明指针保存，真实 TTF 类型仅在 hp7.cpp 使用，避免依赖不同 SDL_ttf 版本的 struct tag。既有 ARM64 静态、动态库及 SHA256SUMS 均未更改；预编译模块的数据类型与接口未改。
+
+- 已有 v1 更新 8 个文件的方法见 [根 README 快速指南](../../README.md)。
+- 默认 `PAINT_PCH_MODE=STDLIB`，只使用原标准库 PCH；`PROJECT` 可选追加 SDL 和项目头。通过 CMake 配置参数选择；IDE 不支持参数时，按根 README 中的 CMakeLists 修改说明操作。回退 `PAINT_ENABLE_PCH=OFF`。
+- MiniMax 的 Windows GCC 16.2 / CMake 3.20.5 / Ninja / -j2 对照（配置+13个目标文件编译，不含链接；三次中位数）：基线 STDLIB 8.05s、仅精简 7.58s、仅 PROJECT 7.11s、组合 6.74s。PCH 58.3→98.3 MiB，修改项目头后增量约慢6%。这不是 Android 真机数据。
+- 修正版已由 MiniMax 编译全部源码对象并验证 PROJECT 包装头路径、重复配置不重编、无 SDL 的控制台 hp6/hp8 编译；集成审查额外验证有/无 TTF 与控制台 hp6/hp8。Windows 完整链接/运行未完成，新补丁仍须真机验证。
+- 更新后先测试默认模式，再切换 PROJECT。记录实际首次/重复 Run 时间、PCH 文件体积（若可获得）、是否出现内存或编译错误；不同模式应在相同干净 build 条件比较，正常更新后的重编时间另计。不要删除正式版或原动画预览的任何缓存或作品。
 
 ## 真机测试
 
@@ -35,7 +45,7 @@ echo "PAINT PREBUILT DOWNLOAD OK"
 - libpaint_codec.so：现有 CRC C ABI 模块预编译，运行时按任务打开/关闭；CMake 在配置时拷贝到构建目录，不从用户画作目录加载。载入失败仍有原有内置 CRC 回退。
 - hp15.cpp（SDL 绘制）仍由平板编译；没有改六束光同步路径、65%亮度或缓存实现。剩余主程序独立翻译单元仍需编译。
 - 工具链：Android NDK r21e / Clang 9.0.9，aarch64-linux-android21，C++17，-O2。静态库由宿主链接其自身 C++ 运行库；动态库私有静态链接运行库。许可参考 ../../tests/prebuilt_cpp/notices/。
-- 开发端实际 ARM64 两个库已生成、ELF/归档已检查，实际 ARM64 归档链接测试成功。同源码 Linux 原生静态库集成测试验证了 PNG/IM1/PT3 往返、错误校验、动画几何与延迟压缩。尚未在平板 SDL 图形工程中验证或测量首次编译时间。
+- 开发端实际 ARM64 两个库已生成、ELF/归档已检查，实际 ARM64 归档链接测试成功。同源码 Linux 原生静态库集成测试验证了 PNG/IM1/PT3 往返、错误校验、动画几何与延迟压缩。v1 平板 SDL 工程功能测试正常：首次 Run 约25–30秒（估计）、再次不到1秒、Boot 约130ms、Zlib Not loaded → Ready。v1.1 优化后的平板表现待验证。
 
 ## 开发者重建（不在平板执行）
 

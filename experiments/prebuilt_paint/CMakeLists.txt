@@ -26,6 +26,10 @@ else()
     message(STATUS "Paint: rebuilding modules from source")
 endif()
 add_executable(PaintPrebuiltPreview ${PAINT_SOURCES})
+# The project PCH wrapper is generated into the build directory, so the target
+# needs the source directory on its include path to resolve "hpN.hpp" from it.
+# Without this, PAINT_PCH_MODE=PROJECT fails to find the project headers.
+target_include_directories(PaintPrebuiltPreview PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 if(PAINT_USE_PREBUILT)
     target_link_libraries(PaintPrebuiltPreview PRIVATE paint_core ${CMAKE_DL_LIBS})
 endif()
@@ -33,16 +37,80 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(PaintPrebuiltPreview PRIVATE $<$<CONFIG:Release>:-O2>)
 endif()
 
-# Only stable standard headers are precompiled; no Paint-specific or SDL
-# headers, no unity build, no runtime behavior or optimization flag changes.
-# CMake 3.20 and Clang/GCC support PCH; preserve a simple fallback for older
-# versions or Cxxdroid packaging/toolchain configurations which reject PCH.
-option(PAINT_ENABLE_PCH "Precompile shared C++ standard library headers" ON)
+# Optional PCH. STDLIB keeps the original scope (standard library only).
+# PROJECT additionally precompiles SDL2 and the Paint header chain, which is
+# where most of the repeated parsing comes from. No unity build, no change to
+# Release -O2, no change to runtime behaviour. The fallback is unchanged so a
+# toolchain that rejects PCH still builds per file.
+option(PAINT_ENABLE_PCH "Enable precompiled headers" ON)
+set(PAINT_PCH_MODE "STDLIB" CACHE STRING "PCH scope: STDLIB or PROJECT")
+set_property(CACHE PAINT_PCH_MODE PROPERTY STRINGS STDLIB PROJECT)
 if(PAINT_ENABLE_PCH AND COMMAND target_precompile_headers AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_precompile_headers(PaintPrebuiltPreview PRIVATE
-        <algorithm> <array> <atomic> <chrono> <cmath> <cstdio> <cstdint> <cstring>
-        <deque> <fstream> <memory> <random> <sstream> <string> <thread> <utility> <vector>)
-    message(STATUS "Paint: standard-library PCH enabled (PAINT_ENABLE_PCH=ON)")
+    if(PAINT_PCH_MODE STREQUAL "PROJECT")
+        # The wrapper lives in the build directory so the source tree and the
+        # download list stay unchanged. It keeps the __has_include spelling
+        # of SDL.h in one place.
+        set(PAINT_PCH_WRAPPER "${CMAKE_CURRENT_BINARY_DIR}/paint_pch_project.hpp")
+        set(PAINT_PCH_WRAPPER_CONTENT [=[
+#pragma once
+#if __has_include(<SDL2/SDL.h>)
+#include <SDL2/SDL.h>
+#else
+#include <SDL.h>
+#endif
+#include "hp1.hpp"
+#include "hp2.hpp"
+#include "hp3.hpp"
+#include "hp4.hpp"
+#include "hp5.hpp"
+#include "hp6.hpp"
+#include "hp7.hpp"
+#include "hp8.hpp"
+#include "hp9.hpp"
+#include "hp13.hpp"
+#include "hp16.hpp"
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <memory>
+#include <random>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+]=])
+        # Rewrite only when the content actually changes. An unconditional
+        # file(WRITE) refreshes the timestamp on every configure run, which
+        # makes CMake rebuild the PCH even when nothing changed.
+        set(PAINT_PCH_WRAPPER_STALE TRUE)
+        if(EXISTS "${PAINT_PCH_WRAPPER}")
+            file(READ "${PAINT_PCH_WRAPPER}" PAINT_PCH_WRAPPER_ON_DISK)
+            if(PAINT_PCH_WRAPPER_ON_DISK STREQUAL PAINT_PCH_WRAPPER_CONTENT)
+                set(PAINT_PCH_WRAPPER_STALE FALSE)
+            endif()
+        endif()
+        if(PAINT_PCH_WRAPPER_STALE)
+            file(WRITE "${PAINT_PCH_WRAPPER}" "${PAINT_PCH_WRAPPER_CONTENT}")
+            message(STATUS "Paint: project PCH wrapper written")
+        else()
+            message(STATUS "Paint: project PCH wrapper unchanged (PCH stays valid)")
+        endif()
+        target_precompile_headers(PaintPrebuiltPreview PRIVATE "${PAINT_PCH_WRAPPER}")
+        message(STATUS "Paint: project PCH enabled (SDL2 + Paint headers + standard library)")
+    else()
+        target_precompile_headers(PaintPrebuiltPreview PRIVATE
+            <algorithm> <array> <atomic> <chrono> <cmath> <cstdio> <cstdint> <cstring>
+            <deque> <fstream> <memory> <random> <sstream> <string> <thread> <utility> <vector>)
+        message(STATUS "Paint: standard-library PCH enabled (PAINT_PCH_MODE=STDLIB)")
+    endif()
 else()
     message(STATUS "Paint: regular per-file compilation (PCH disabled or unsupported)")
 endif()

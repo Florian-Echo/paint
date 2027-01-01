@@ -2,6 +2,13 @@
 #ifdef __ANDROID__
 #include <sys/stat.h>
 #endif
+#ifdef PAINT_TTF
+#if __has_include(<SDL2/SDL_ttf.h>)
+#include <SDL2/SDL_ttf.h>
+#else
+#include <SDL_ttf.h>
+#endif
+#endif
 
 namespace paint {
 
@@ -46,7 +53,7 @@ void App::label(SDL_Rect r,string s,Color v){
 #ifdef PAINT_TTF
         if(font){
             SDL_Color col{Uint8(v>>16),Uint8(v>>8),Uint8(v),255};
-            auto surf=TTF_RenderUTF8_Blended(font,s.c_str(),col);
+            auto surf=TTF_RenderUTF8_Blended(static_cast<TTF_Font*>(font),s.c_str(),col);
             if(!surf)return;
             auto t=SDL_CreateTextureFromSurface(ren,surf);
             float k=min({1.f,float(r.w-6)/surf->w,float(r.h-4)/surf->h});
@@ -362,7 +369,7 @@ void App::close(){
         animationPreview=false; // normal exit still preserves pending edits
         release();autosave();
 #ifdef PAINT_TTF
-        if(font)TTF_CloseFont(font);
+        if(font)TTF_CloseFont(static_cast<TTF_Font*>(font));
         if(TTF_WasInit())TTF_Quit();
 #endif
         SDL_DestroyTexture(gradient);

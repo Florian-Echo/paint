@@ -2,6 +2,11 @@
 #include "hp8.hpp"
 #include <atomic>
 #include <thread>
+#if __has_include(<SDL2/SDL.h>)
+#include <SDL2/SDL.h>
+#else
+#include <SDL.h>
+#endif
 
 namespace paint {
 // The GUI owns the canvas. Exactly one task may read it while editing is frozen.

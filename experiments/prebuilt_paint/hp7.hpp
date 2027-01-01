@@ -1,20 +1,19 @@
 #pragma once
 #include "hp9.hpp"
 #include "hp13.hpp"
-#ifdef PAINT_TTF
-#if __has_include(<SDL2/SDL_ttf.h>)
-#include <SDL2/SDL_ttf.h>
+#if __has_include(<SDL2/SDL.h>)
+#include <SDL2/SDL.h>
 #else
-#include <SDL_ttf.h>
+#include <SDL.h>
 #endif
-#endif
+// Keep the SDL_ttf implementation type opaque across header versions.
 namespace paint {
 struct Button {SDL_Rect r;string title;int action;Color bg,fg;};
 struct App {
     SDL_Renderer* ren=nullptr;
     SDL_Texture* tex=nullptr;
 #ifdef PAINT_TTF
-    TTF_Font* font=nullptr;
+    void* font=nullptr; // Accessed as TTF_Font* only inside hp7.cpp.
 #endif
     Canvas c;
     Brush brush;
