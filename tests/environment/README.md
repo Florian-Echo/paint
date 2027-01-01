@@ -39,7 +39,7 @@ sh run_terminal.sh "$TMPDIR"
 
 ## 3. IDE：是否重用编译缓存
 
-终端测试不能代替 IDE 测试。把 `build_test` 的三个文件作为一个**全新的** Cxxdroid CMake 项目，放入之前已成功运行多文件工程的 samples/projects 对应目录（实际位置以平板为准）。用 IDE 的 CMake 构建/运行入口：
+终端测试不能代替 IDE 测试。把 `build_test` 的三个文件作为一个**全新的** Cxxdroid CMake 项目，在平板已验证的应用文件目录 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/` 下创建独立子目录 `paint-env-build/`，将三个文件置于同一层。不要覆盖原有 `paint/`。已确认主文件和引用文件同目录时可正常引用，也可以在 files/ 下创建新的子目录；CMake 项目在该位置的 IDE 构建行为仍待测试。用 IDE 的 CMake 构建/运行入口：
 
 1. 首次运行，保存编译输出与耗时、BUILD_FIXTURE/CPU_BLEND。
 2. 不改变任何源码，再点一次运行，记录是否重新执行 clang++ -c、是否全部重新链接。
@@ -52,7 +52,7 @@ find . -type f \( -name 'main.cpp.o' -o -name 'helper.cpp.o' \) -exec stat -c '%
 
 ## 4. IDE：GPU 和纹理/图层性能
 
-把 `gpu_test/CMakeLists.txt` 和 `gpu_test/gpu_test.cpp` 作为另一个新 Cxxdroid CMake **图形**项目，放入与旧 HelloGLES 示例类似的项目位置。用 CMake/SDL 图形运行入口启动（不要作为普通控制台单文件编译）。使用 SDL2 创建 ES 2.0 请求的 GL 上下文，不强制设备创建最高版本，记录实际返回 GL_VERSION、GLSL_VERSION、GL_VENDOR、GL_RENDERER、最大纹理尺寸；测试 2.0 着色器编译/链接、FBO、透明混合像素值及纹理上传后的读回值。最大尺寸只查询，不分配。
+把 `gpu_test/CMakeLists.txt` 和 `gpu_test/gpu_test.cpp` 作为另一个新 Cxxdroid CMake **图形**项目，放入 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-env-gpu/`（新建，两文件同目录）。如果 IDE 不识别该位置的 CMake 图形项目，请记录报错，或使用之前成功运行 HelloGLES 的项目创建方式新建实验目录，不要覆盖旧项目。用 CMake/SDL 图形运行入口启动（不要作为普通控制台单文件编译）。使用 SDL2 创建 ES 2.0 请求的 GL 上下文，不强制设备创建最高版本，记录实际返回 GL_VERSION、GLSL_VERSION、GL_VENDOR、GL_RENDERER、最大纹理尺寸；测试 2.0 着色器编译/链接、FBO、透明混合像素值及纹理上传后的读回值。最大尺寸只查询，不分配。
 
 有界测试：FBO ≤512×512，上传纹理 ≤1024×1024，各最多 16 轮且每轮之间检查约 1 秒的时间预算和 SDL 退出事件；四层纯色透明四边形是合成能力的合成样例，不是正式画布的真实帧率。glFinish 同步测量，含驱动/CPU 开销；不承诺 GPU 调用本身有硬超时。主机纹理缓冲 ≤4 MiB（另有驱动分配）；不能据此推算最大可靠画布。测试完成自动关闭窗口并清理资源。
 
