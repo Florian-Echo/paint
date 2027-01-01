@@ -81,7 +81,7 @@ done
 
 1. 更新之前退出 Paint，备份重要画作、源码和 Paint-colors.txt。
 2. 确认下载过程没有报错，检查 paint.cpp 与 hp1.hpp 至 hp9.hpp 是否齐全。如果有下载失败，重新执行完整下载命令，确保所有源码来自当前版本。
-3. 将 Download/paint 中这 10 个文件统一放入之前已经验证可运行的 Cxxdroid 项目目录，同一层级即可。下载目录与实际 Cxxdroid 项目目录可以不同。
+3. 将 Download/paint 中这 10 个文件统一放入已验证可运行的 Cxxdroid 应用目录 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint/`。用户已确认可在 files/ 下自行新建子目录，主文件及所引用文件放在同一层。下载目录与实际项目目录不同；其他设备以其实际路径为准。
 4. 只打开 paint.cpp，然后编译运行。建议横屏。平板日常使用无需下载 tests、experiments 或转换工具。
 
 ### 4. 旧画作升级（按需执行）
@@ -163,7 +163,7 @@ done
 ```
 
 - 确认下载完整，执行 `sh run_terminal.sh`，生成终端构建、动态模块及 CPU 合成报告。
-- 按 [完整环境检测指南](tests/environment/README.md) 将 build_test、gpu_test 分别放到新的 Cxxdroid 项目目录，检测 IDE 缓存以及 GLES 着色器、FBO、纹理上传和图层混合。
+- 按 [完整环境检测指南](tests/environment/README.md) 将 build_test、gpu_test 分别放到 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/` 下的新子目录，例如 paint-env-build/、paint-env-gpu/，不要覆盖正式 paint/ 目录。检测 IDE 缓存、GLES 着色器、FBO、纹理上传和图层混合；CMake 图形项目能否在此目录直接运行仍待实测。
 - 回传 Paint-env-terminal-*.txt、Paint-env-gpu.txt（或 Pastebin 链接），附 IDE 三次构建的日志或截图；如果工具不在 PATH 或执行权限受限，记录原始报错即可，不修改系统安全设置。
 - 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**平板 Cxxdroid 的真实编译缓存、模块权限、GPU 版本和性能仍待验证。** 不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
 
