@@ -71,6 +71,32 @@ done
 
 进入 Code → Animation Preview → A+C，等待绘制结束后再观察两个循环。底部如果显示 `SDL span fallback + cached C`，则说明优化路径正在使用；右侧/末尾 FPS 是实际预览帧率（首次进入或切换后需约一秒统计），不要只看初始缓存的一帧。日志 PAINT_FLOW_CACHE 记录一次性准备耗时。桌面同画面、180 帧暖机后的渲染+Present（不含 UI、读回）：软件回退约 16.51 → 3.28 ms/帧，Mesa 软件 GL 的 SDL opengles2 回退约 66.20 → 10.76 ms/帧；约 5～6 倍改善，**不是平板实测 FPS**（桌面复现入口 flow_benchmark.cpp）。SDL 2.0.8 头文件回退构建、缓存重建与动态模块测试通过。请实际复测流畅度、抗锯齿与 FPS；不需要重下其他文件或重跑其他环境检测。
 
+### 编译加速试验（只更新 CMakeLists.txt）
+
+在独立预览版中启用 PCH（precompiled header，预编译头）：只预编译多数 cpp 重复包含的 C++ 标准库头，不把 Paint 或 SDL 专用头变成共同依赖，不合并翻译单元，不改变原来的 Release -O2，也不改动画、绘画和 PT3 运行代码。
+
+桌面同一项目、GNU C++17、CMake 3.20.5、Make -j2 对照实测（首次完整构建均从空 build 目录开始，计时包括 PCH 的创建）：
+
+| 构建情形 | 常规 OFF | PCH ON |
+| --- | ---: | ---: |
+| 首次完整构建 | 33.459 s | 23.089 s（约少 31%） |
+| 未修改直接重建 | 0.231 s | 0.169 s（两者对象均未改动） |
+| 仅修改副本 hp15.cpp | 3.201 s | 2.491 s（约少 22%，两者均仅重编此对象） |
+
+构建时间最慢的常规翻译单元是 hp7.cpp、hp11.cpp、hp10.cpp；PCH 缓存约 54 MiB（桌面值，Clang/平板可能不同）。这是桌面实际测量，不是平板耗时。Cxxdroid 已看到 CMake 3.20.3、Clang 9.0.1 和 -j2 支持，但尚未验证其特殊图形构建能否生成/复用 PCH。
+
+```sh
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/CMakeLists.txt" -o CMakeLists.txt.tmp &&
+if cmp -s CMakeLists.txt.tmp CMakeLists.txt; then
+  rm -f CMakeLists.txt.tmp
+else
+  mv CMakeLists.txt.tmp CMakeLists.txt
+fi
+```
+
+第一次更新 CMakeLists.txt 后需要重新配置、生成 PCH 并构建一次；之后保留原 build 缓存，正常运行即可。观察 IDE 输出 Paint: standard-library PCH enabled 或 Building CXX object ... cmake_pch.hxx(.pch/.gch)，若能看到 PCH 生成而后续未修改不重新生成，即说明复用成功。不必重下其他源码。不支持 PCH 或出现兼容性问题时，可配置 `-DPAINT_ENABLE_PCH=OFF`；若使用 IDE 无法传入配置参数，将 CMakeLists.txt 的 `option(PAINT_ENABLE_PCH "Precompile shared C++ standard library headers" ON)` 改为 `set(PAINT_ENABLE_PCH OFF)` 再重新运行，即可按原独立 cpp 方式编译。不要清空画作目录或删除现有缓存；正式版 v0.6 不受本实验影响。
+
 ## 2. 先独立预览动画
 
 在主界面点击 **Code → Animation Preview**。A+B / A+C 分别播放绘制+呼吸、绘制+流光；Replay 从头重播；Close 或返回键回到原界面。预览不打开、保存、编码作品，不运行后台任务，不修改画布、笔刷、历史或选择。原本尚未完成的自动保存会在退出预览后按原逻辑继续。

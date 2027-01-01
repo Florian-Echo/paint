@@ -17,6 +17,20 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(PaintLoadingPreview PRIVATE $<$<CONFIG:Release>:-O2>)
 endif()
 
+# Only stable standard headers are precompiled; no Paint-specific or SDL
+# headers, no unity build, no runtime behavior or optimization flag changes.
+# CMake 3.20 and Clang/GCC support PCH; preserve a simple fallback for older
+# versions or Cxxdroid packaging/toolchain configurations which reject PCH.
+option(PAINT_ENABLE_PCH "Precompile shared C++ standard library headers" ON)
+if(PAINT_ENABLE_PCH AND COMMAND target_precompile_headers AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_precompile_headers(PaintLoadingPreview PRIVATE
+        <algorithm> <array> <atomic> <chrono> <cmath> <cstdio> <cstdint> <cstring>
+        <deque> <fstream> <memory> <random> <sstream> <string> <thread> <utility> <vector>)
+    message(STATUS "Paint: standard-library PCH enabled (PAINT_ENABLE_PCH=ON)")
+else()
+    message(STATUS "Paint: regular per-file compilation (PCH disabled or unsupported)")
+endif()
+
 # Match the bundled Cxxdroid HelloGLES project, using its SDL2 package and
 # installed toolchain rather than hard-coding Android sysroot paths.
 find_package(SDL2 REQUIRED)
