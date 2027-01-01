@@ -22,86 +22,49 @@ std::array<Poly,6> rotated(const Poly& p,double scale){
     return paths;
 }
 
-// Older SDL2: rasterize bounded round strokes as merged horizontal spans,
-// submitted in a single batched draw. No full-screen pixel buffer or texture.
-bool spans(SDL_Renderer* r,const std::array<Poly,6>& p,double radius,SDL_Color c){
-    if(c.a==0)return true;
-    int top=720,bottom=-1;
-    for(auto& path:p)for(auto v:path){
-        top=std::min(top,int(std::floor(v.y-radius)));
-        bottom=std::max(bottom,int(std::ceil(v.y+radius)));
-    }
-    top=std::max(top,0);bottom=std::min(bottom,719);
-    if(bottom<top)return true;
-    std::vector<std::vector<std::pair<int,int>>> rows(size_t(bottom-top+1));
-    auto disk=[&](Vec v){
-        int y0=std::max(top,int(std::ceil(v.y-radius)));
-        int y1=std::min(bottom,int(std::floor(v.y+radius)));
-        for(int y=y0;y<=y1;++y){
-            double dy=y-v.y;
-            double dx=std::sqrt(std::max(0.0,radius*radius-dy*dy));
-            int l=std::max(0,int(std::ceil(v.x-dx))),rr=std::min(1199,int(std::floor(v.x+dx)));
-            if(l<=rr)rows[y-top].push_back({l,rr});
-        }
-    };
-    for(auto& path:p){
-        if(path.empty())continue;
-        disk(path.front());
-        for(size_t i=1;i<path.size();++i){
-            Vec a=path[i-1],b=path[i];
-            int n=std::max(1,int(std::ceil(std::hypot(b.x-a.x,b.y-a.y)/1.5)));
-            for(int j=1;j<=n;++j)disk({a.x+(b.x-a.x)*j/n,a.y+(b.y-a.y)*j/n});
-        }
-    }
-    std::vector<SDL_Rect> rects;
-    for(int y=top;y<=bottom;++y){
-        auto& row=rows[y-top];if(row.empty())continue;
-        std::sort(row.begin(),row.end());
-        int l=row[0].first,rr=row[0].second;
-        for(size_t i=1;i<row.size();++i){
-            if(row[i].first<=rr+1)rr=std::max(rr,row[i].second);
-            else {rects.push_back({l,y,rr-l+1,1});l=row[i].first;rr=row[i].second;}
-        }
-        rects.push_back({l,y,rr-l+1,1});
-    }
-    SDL_SetRenderDrawColor(r,c.r,c.g,c.b,c.a);
-    return rects.empty()||SDL_RenderFillRects(r,rects.data(),int(rects.size()))==0;
-}
-// The tail's opacity changes continuously along one shared path. For old
-// SDL, merge overlapping brush spans by maximum opacity (not additive caps).
-// This avoids bright seams at every discretized segment, without a pixel loop.
-bool gradientSpans(SDL_Renderer* r,const std::array<Poly,6>& p,double radius,SDL_Color c){
-    if(c.a==0)return true;
-    constexpr int levels=63;
+// Old SDL2: round strokes use a four-level subpixel feather. A row sweep
+// takes the maximum coverage/opacity of overlapping discs, not additive
+// overdraw. This keeps the silhouette and glowing tail smoother without
+// scanning a complete image or allocating a supersampled screen texture.
+constexpr int levels=63;
+using SpanGroups=std::array<std::vector<SDL_Rect>,levels+1>;
+SpanGroups buildCoverage(const std::array<Poly,6>& paths,double radius,bool gradient){
     struct Event {int x,delta;};
+    constexpr double offsets[]={.80,.35,-.10,-.55};
+    constexpr double cover[]={.20,.45,.75,1.0};
     int top=720,bottom=-1;
-    for(auto& path:p)for(auto v:path){
-        top=std::min(top,int(std::floor(v.y-radius)));
-        bottom=std::max(bottom,int(std::ceil(v.y+radius)));
+    for(auto& path:paths)for(auto v:path){
+        top=std::min(top,int(std::floor(v.y-radius-.8)));
+        bottom=std::max(bottom,int(std::ceil(v.y+radius+.8)));
     }
     top=std::max(top,0);bottom=std::min(bottom,719);
-    if(bottom<top)return true;
+    SpanGroups groups;
+    if(bottom<top)return groups;
     std::vector<std::vector<Event>> rows(size_t(bottom-top+1));
     auto disk=[&](Vec v,double t){
-        int level=int(std::lround(levels*std::pow(t,1.8)));
-        if(level==0)return;
-        int y0=std::max(top,int(std::ceil(v.y-radius))),y1=std::min(bottom,int(std::floor(v.y+radius)));
-        for(int y=y0;y<=y1;++y){
-            double dy=y-v.y,dx=std::sqrt(std::max(0.0,radius*radius-dy*dy));
-            int l=std::max(0,int(std::ceil(v.x-dx))),rr=std::min(1199,int(std::floor(v.x+dx)));
-            if(l<=rr){ rows[y-top].push_back({l,level});rows[y-top].push_back({rr+1,-level}); }
+        const double opacity=gradient?std::pow(t,1.8):1;
+        for(int k=0;k<4;++k){
+            int level=int(std::lround(levels*opacity*cover[k]));
+            if(level==0)continue;
+            double r=std::max(.1,radius+offsets[k]);
+            int y0=std::max(top,int(std::ceil(v.y-r))),y1=std::min(bottom,int(std::floor(v.y+r)));
+            for(int y=y0;y<=y1;++y){
+                double dy=y-v.y,dx=std::sqrt(std::max(0.0,r*r-dy*dy));
+                int l=std::max(0,int(std::ceil(v.x-dx))),rr=std::min(1199,int(std::floor(v.x+dx)));
+                if(l<=rr){rows[y-top].push_back({l,level});rows[y-top].push_back({rr+1,-level});}
+            }
         }
     };
-    for(auto& path:p){
-        if(path.size()<2)continue;
+    for(auto& path:paths){
+        if(path.empty())continue;
+        disk(path.front(),gradient?0:1);
         for(size_t i=1;i<path.size();++i){
             Vec a=path[i-1],b=path[i];
-            int n=std::max(1,int(std::ceil(std::hypot(b.x-a.x,b.y-a.y)/1.5)));
+            int n=std::max(1,int(std::ceil(std::hypot(b.x-a.x,b.y-a.y)/1.8)));
             for(int j=1;j<=n;++j)
                 disk({a.x+(b.x-a.x)*j/n,a.y+(b.y-a.y)*j/n},(i-1+double(j)/n)/(path.size()-1));
         }
     }
-    std::array<std::vector<SDL_Rect>,levels+1> groups;
     for(int y=top;y<=bottom;++y){
         auto& row=rows[y-top];if(row.empty())continue;
         std::sort(row.begin(),row.end(),[](Event a,Event b){return a.x<b.x;});
@@ -119,9 +82,23 @@ bool gradientSpans(SDL_Renderer* r,const std::array<Poly,6>& p,double radius,SDL
             last=x;
         }
     }
-    for(int i=1;i<=levels;++i)if(!groups[i].empty()){
+    return groups;
+}
+bool coverageSpans(SDL_Renderer* r,const std::array<Poly,6>& p,double radius,SDL_Color c,bool gradient,bool cacheBase){
+    if(c.a==0)return true;
+    // C's completed base has identical coordinates every frame. Cache ONLY
+    // those immutable screen spans, not a texture or renderer-owned resource.
+    static SpanGroups completedBase;
+    static bool cached=false;
+    SpanGroups current;
+    const SpanGroups* groups=&current;
+    if(cacheBase){
+        if(!cached){completedBase=buildCoverage(p,radius,false);cached=true;}
+        groups=&completedBase;
+    }else current=buildCoverage(p,radius,gradient);
+    for(int i=1;i<=levels;++i)if(!(*groups)[i].empty()){
         SDL_SetRenderDrawColor(r,c.r,c.g,c.b,Uint8(std::lround(c.a*double(i)/levels)));
-        if(SDL_RenderFillRects(r,groups[i].data(),int(groups[i].size()))!=0)return false;
+        if(SDL_RenderFillRects(r,(*groups)[i].data(),int((*groups)[i].size()))!=0)return false;
     }
     return true;
 }
@@ -132,26 +109,30 @@ bool mesh(SDL_Renderer* r,const std::array<Poly,6>& paths,double radius,SDL_Colo
     if(c.a==0)return true;
     std::vector<SDL_Vertex> vertices;
     std::vector<int> indices;
-    auto vtx=[&](Vec p,double progress){
+    const double inside=std::max(.1,radius-.55),outside=radius+.85;
+    auto vtx=[&](Vec p,double progress,double coverage){
         SDL_Color color=c;
-        if(gradient)color.a=Uint8(std::lround(c.a*std::pow(progress,1.8)));
+        color.a=Uint8(std::lround(c.a*coverage*(gradient?std::pow(progress,1.8):1)));
         vertices.push_back({{float(p.x),float(p.y)},color,{0,0}});
         return int(vertices.size())-1;
     };
+    auto tri=[&](int a,int b,int c){indices.insert(indices.end(),{a,b,c});};
+    auto quad=[&](int a,int b,int c,int d){tri(a,b,c);tri(b,d,c);};
     auto cap=[&](Vec center,double direction,bool full,double progress){
-        int i=vtx(center,progress),last=-1;
-        int sides=full?24:12;
+        int middle=vtx(center,progress,1),lastInner=-1,lastOuter=-1;
+        int sides=full?40:20;
         for(int j=0;j<=sides;++j){
             double a=direction+(full?2*pi:pi)*j/sides;
-            int k=vtx({center.x+radius*std::cos(a),center.y+radius*std::sin(a)},progress);
-            if(j!=0) {indices.push_back(i);indices.push_back(last);indices.push_back(k);}
-            last=k;
+            Vec normal{std::cos(a),std::sin(a)};
+            int in=vtx({center.x+inside*normal.x,center.y+inside*normal.y},progress,1);
+            int out=vtx({center.x+outside*normal.x,center.y+outside*normal.y},progress,0);
+            if(j){tri(middle,lastInner,in);quad(lastInner,lastOuter,in,out);}
+            lastInner=in;lastOuter=out;
         }
     };
     for(auto& input:paths){
-        Poly p; p.reserve(input.size());
-        for(auto q:input)
-            if(p.empty()||std::hypot(q.x-p.back().x,q.y-p.back().y)>1e-6)p.push_back(q);
+        Poly p;p.reserve(input.size());
+        for(auto q:input)if(p.empty()||std::hypot(q.x-p.back().x,q.y-p.back().y)>1e-6)p.push_back(q);
         if(p.empty())continue;
         if(p.size()==1){cap(p.front(),0,true,1);continue;}
         std::vector<Vec> normals;normals.reserve(p.size()-1);
@@ -172,11 +153,13 @@ bool mesh(SDL_Renderer* r,const std::array<Poly,6>& paths,double radius,SDL_Colo
                 }
             }
             double progress=double(i)/(p.size()-1);
-            vtx({p[i].x+radius*normal.x,p[i].y+radius*normal.y},progress);
-            vtx({p[i].x-radius*normal.x,p[i].y-radius*normal.y},progress);
+            vtx({p[i].x+outside*normal.x,p[i].y+outside*normal.y},progress,0);
+            vtx({p[i].x+inside*normal.x,p[i].y+inside*normal.y},progress,1);
+            vtx({p[i].x-inside*normal.x,p[i].y-inside*normal.y},progress,1);
+            vtx({p[i].x-outside*normal.x,p[i].y-outside*normal.y},progress,0);
             if(i){
-                int a=start+int(2*i)-2,b=a+1,d=a+2,e=a+3;
-                indices.insert(indices.end(),{a,b,d,b,e,d});
+                int previous=start+int(4*i)-4,next=previous+4;
+                for(int j=0;j<3;++j)quad(previous+j,previous+j+1,next+j,next+j+1);
             }
         }
         double a=std::atan2(p[1].y-p[0].y,p[1].x-p[0].x);
@@ -187,7 +170,7 @@ bool mesh(SDL_Renderer* r,const std::array<Poly,6>& paths,double radius,SDL_Colo
     return vertices.empty()||SDL_RenderGeometry(r,nullptr,vertices.data(),int(vertices.size()),indices.data(),int(indices.size()))==0;
 }
 #endif
-bool drawStroke(SDL_Renderer* r,const Poly& points,double scale,double width,SDL_Color color,bool geometry,bool gradient=false){
+bool drawStroke(SDL_Renderer* r,const Poly& points,double scale,double width,SDL_Color color,bool geometry,bool gradient=false,bool cacheBase=false){
     if(points.empty()||color.a==0)return true;
     auto paths=rotated(points,scale);
     double radius=width*units*scale/2;
@@ -196,7 +179,7 @@ bool drawStroke(SDL_Renderer* r,const Poly& points,double scale,double width,SDL
 #else
     (void)geometry;
 #endif
-    return gradient?gradientSpans(r,paths,radius,color):spans(r,paths,radius,color);
+    return coverageSpans(r,paths,radius,color,gradient,cacheBase);
 }
 Uint8 channel(double v){return Uint8(std::clamp(int(std::lround(v)),0,255));}
 SDL_Color baseColor(double b,Uint8 alpha=255){
@@ -210,8 +193,7 @@ bool renderFrame(SDL_Renderer* r,Uint32 elapsed,int variant,bool dark,bool geome
     if(f.drawProgress<=0)return true;
     auto base=d.draw.slice(0,f.drawProgress);
     // The completed knot stays readable at the user's exact 65% baseline in C.
-    if(!drawStroke(r,base,f.scale,1.68,baseColor(f.base,80),geometry))return false;
-    if(!drawStroke(r,base,f.scale,1.48,baseColor(f.base),geometry))return false;
+    if(!drawStroke(r,base,f.scale,1.55,baseColor(f.base),geometry,false,variant==1&&f.drawProgress>=1))return false;
     if(variant==0||f.effect<=0)return true;
     // Continuous per-vertex opacity (or merged span levels), no separate
     // capsule caps at tail bands. All six heads rotate one path, not time.

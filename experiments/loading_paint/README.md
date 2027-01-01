@@ -8,8 +8,12 @@
 mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
 cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
 for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp13.hpp hp16.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp hp16.cpp codec_module.cpp; do
-  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" &&
-  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" || { echo "FAILED: $f"; break; }
+  if cmp -s "$f.tmp" "$f"; then
+    rm -f "$f.tmp"
+  else
+    mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  fi
 done
 ```
 
@@ -22,10 +26,32 @@ done
 ```sh
 cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
 for f in CMakeLists.txt paint.cpp hp7.hpp hp7.cpp hp12.cpp hp13.hpp hp14.cpp hp15.cpp hp16.hpp hp16.cpp; do
-  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" &&
-  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" || { echo "FAILED: $f"; break; }
+  if cmp -s "$f.tmp" "$f"; then
+    rm -f "$f.tmp"
+  else
+    mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  fi
 done
 ```
+
+### 预览 2 已测试用户：抗锯齿及启动诊断小更新，仅 2 文件
+
+```sh
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+for f in hp15.cpp paint.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" || { echo "FAILED: $f"; break; }
+  if cmp -s "$f.tmp" "$f"; then
+    rm -f "$f.tmp"
+  else
+    mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  fi
+done
+```
+
+保持原路径、同步时序、亮度和流光速度，只对轮廓与光尾添加渐变边缘抗锯齿，旧 SDL 仍使用有界扫描线回退。下载现在先比较内容，未改变的文件不替换、不改时间戳，尽可能保留已有 CMake 对象缓存（IDE 是否复用尚未确认）。新日志 `PAINT_BOOT_MS` 分别显示 SDL、窗口、画布、渲染器、初始化和首帧的程序内耗时，TOTAL 不包含编译阶段。对比 IDE 从点击运行到界面显示的总时间，即可先判断是重新编译还是运行启动本身慢。无需删除现有构建缓存，也无需重新下载全部 29 个文件。
+
+本次桌面复测：两种渲染路径边缘存在多个灰度级（网格 63、备用扫描线 3 个中间红色通道值），保留 65% 基色；GLES 同后端读回、五项原回归和后台任务测试通过，旧 SDL 2.0.16 头文件回退验证通过。桌面 dummy 首帧总耗时 70.5ms，仅是诊断示例，不是平板耗时；实际平板仍需复测。
 
 ## 2. 先独立预览动画
 

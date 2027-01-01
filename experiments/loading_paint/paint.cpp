@@ -1,20 +1,30 @@
 // Paint loading/animation preview. Build the entire CMake project.
 #include "hp7.hpp"
+#include <chrono>
 
 int main(int argc,char** argv){
+    using Clock=std::chrono::steady_clock;
+    const auto began=Clock::now();
+    auto ms=[&](){return std::chrono::duration<double,std::milli>(Clock::now()-began).count();};
+    bool firstFrame=true;
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");
     SDL_SetHint("SDL_MOUSE_TOUCH_EVENTS","0");
     SDL_SetHint(SDL_HINT_ORIENTATIONS,"LandscapeLeft LandscapeRight");
     if(SDL_Init(SDL_INIT_VIDEO)!=0)return 1;
+    const double sdlMs=ms();
     auto win=SDL_CreateWindow("Paint - Loading Preview",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,
         1200,720,SDL_WINDOW_RESIZABLE);
     if(!win){SDL_Quit();return 2;}
+    const double windowMs=ms();
     paint::App app;
+    const double canvasMs=ms();
     app.ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_ACCELERATED|SDL_RENDERER_PRESENTVSYNC);
     if(!app.ren)app.ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);
     if(!app.ren){SDL_DestroyWindow(win);SDL_Quit();return 3;}
     SDL_RenderSetLogicalSize(app.ren,1200,720);
+    const double rendererMs=ms();
     app.init();
+    const double initMs=ms();
     bool run=true;
     bool background=false;
     while(run){
@@ -37,7 +47,15 @@ int main(int argc,char** argv){
             }
             continue;
         }
-        if(!background&&(app.refresh||app.animationPreview))app.render();
+        if(!background&&(app.refresh||app.animationPreview)){
+            app.render();
+            if(firstFrame){
+                const double renderMs=ms();
+                SDL_Log("PAINT_BOOT_MS SDL=%.1f WINDOW=%.1f CANVAS=%.1f RENDERER=%.1f APP_INIT=%.1f FIRST_FRAME=%.1f TOTAL=%.1f",
+                    sdlMs,windowMs-sdlMs,canvasMs-windowMs,rendererMs-canvasMs,initMs-rendererMs,renderMs-initMs,renderMs);
+                firstFrame=false;
+            }
+        }
         SDL_Event e;
         if(SDL_WaitEventTimeout(&e,app.animationPreview?16:100)){
             int batch=0;

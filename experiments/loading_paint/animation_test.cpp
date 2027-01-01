@@ -81,6 +81,21 @@ int main(int argc,char** argv){
     for(bool fallback:{false,true}){
         auto a=hash(800,0,fallback);assert(a==hash(800,1,fallback));
         auto b=hash(1850,0,fallback);assert(a!=b&&b==hash(1850,1,fallback));
+        // The static 65% emblem has a fully covered interior and multiple
+        // edge coverage levels, rather than binary pixels at the silhouette.
+        std::array<bool,256> shades{};
+        unsigned basePixels=0;
+        for(int y=130;y<500;++y){
+            auto line=reinterpret_cast<const uint32_t*>(static_cast<const char*>(screen->pixels)+y*screen->pitch);
+            for(int x=420;x<780;++x){
+                unsigned red=(line[x]>>16)&255;
+                if(red>=20&&red<=160)shades[red]=true;
+                if(red>=164&&red<=167)++basePixels;
+            }
+        }
+        int distinct=0;for(bool found:shades)distinct+=found;
+        std::cout<<"AA edge levels "<<distinct<<" base pixels "<<basePixels<<"\n";
+        assert(distinct>=3&&basePixels>1000);
         assert(hash(2600,0,fallback)!=hash(3500,0,fallback));
         assert(hash(2900,1,fallback)!=hash(3400,1,fallback));
         assert(hash(3300,1,fallback)==hash(3300,1,fallback));
