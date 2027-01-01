@@ -311,6 +311,21 @@ done
 
 使用 CMake/SDL 图形项目方式运行。Code → Animation Preview 可以选择 A+B/A+C、重播、关闭并切换强制 Fallback；不涉及真实磁盘任务。底部显示实际 SDL 后端（SDL mesh / opengles2 / accelerated 或 SDL span fallback 等）。新动画的几何、同步、画布隔离、桌面 GLES 同后端 readback、动态模块与五项原回归通过；**平板实际后端及动画观感待测试**。不会覆盖正式版画作。完整步骤见 [加载预览测试指南](experiments/loading_paint/README.md)。
 
+### 9. 预编译模块复用实验（独立终端测试）
+
+验证在同一设备先构建 .a / .so 后，全新的工程仅编译主程序即可链接静态库并按需打开动态库，更新主程序时复用两份库。独立测试不修改正式版、加载预览或任何画作。
+
+```sh
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-prebuilt-test" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-prebuilt-test" &&
+for f in README.md CMakeLists.txt module.cpp host.cpp run.sh; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tests/prebuilt_reuse/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
+```
+
+确认无 FAILED 后，在同一目录执行 `sh run.sh`。测试自动创建隔离目录、比较完整构建与预编译复用构建，并验证动态加载及缺库回退。回传 REPORT_COPY / REPORT_PATH 的报告或 Pastebin 编号；最后应显示 PREBUILT_REUSE PASS 和 RESULT_EXIT=0。详情见 [预编译复用测试指南](tests/prebuilt_reuse/README.md)。桌面 GNU C++17 直接编译实验已通过，平板 CMake 及跨设备 Android 预编译兼容性仍待验证。
+
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 
 ---
