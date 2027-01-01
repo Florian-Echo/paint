@@ -31,6 +31,7 @@ struct App {
     Point touchStart{};
     bool touchStarted=false,ignoreTouch=false,pinching=false;
     Uint32 changed=0;
+    int bootMs=-1; // first program frame, excludes Cxxdroid build time
     string dir,status="Ready";
     Color paper=white,fg=black,bg=0xffedf1f8,accent=0xff385bc9;
     void init(bool probe=true);

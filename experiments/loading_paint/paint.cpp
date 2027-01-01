@@ -60,6 +60,8 @@ int main(int argc,char** argv){
             app.render();
             if(firstFrame){
                 const double renderMs=ms();
+                app.bootMs=int(std::lround(renderMs));
+                if(app.menu==2)app.refresh=true;
                 SDL_Log("PAINT_BOOT_MS SDL=%.1f WINDOW=%.1f CANVAS=%.1f RENDERER=%.1f APP_INIT=%.1f FIRST_FRAME=%.1f TOTAL=%.1f",
                     sdlMs,windowMs-sdlMs,canvasMs-windowMs,rendererMs-canvasMs,initMs-rendererMs,renderMs-initMs,renderMs);
                 firstFrame=false;

@@ -1,8 +1,25 @@
 #include "hp5.hpp"
+#include <atomic>
 
 namespace paint {
 
-Zlib zlibApi;
+namespace {
+std::atomic<int> compressionStatus{0};
+}
+Zlib& zlibApi(){
+    static Zlib api;
+    static const bool recorded=[](){
+        const bool ok=api.pack&&api.unpack;
+        compressionStatus.store(ok?1:2,std::memory_order_release);
+#ifndef PAINT_CONSOLE_ONLY
+        SDL_Log("PAINT_ZLIB %s",ok?"LOADED_ON_DEMAND":"UNAVAILABLE - use BMP");
+#endif
+        return true;
+    }();
+    (void)recorded;
+    return api;
+}
+int compressionState(){return compressionStatus.load(std::memory_order_acquire);}
 thread_local CodecCrcFn codecCrc=nullptr;
 
 unsigned crc(const string& s,size_t start,size_t n){
@@ -40,7 +57,8 @@ void chunk(string& s,const string& name,const string& data){
 }
 
 string png(const Image& im){
-    if(!zlibApi.pack)return {};
+    auto& api=zlibApi();
+    if(!api.pack)return {};
     bool rgba=any_of(im.p.begin(),im.p.end(),[](Color c){return (c>>24)!=255;});
     string raw;raw.reserve(im.h*((rgba?4:3)*im.w+1));
     for(int y=0;y<im.h;y++){
@@ -53,7 +71,7 @@ string png(const Image& im){
     }
     unsigned long len=raw.size()+raw.size()/100+128;
     string zip(len,0);
-    if(zlibApi.pack((unsigned char*)zip.data(),&len,(const unsigned char*)raw.data(),raw.size()))return {};
+    if(api.pack((unsigned char*)zip.data(),&len,(const unsigned char*)raw.data(),raw.size()))return {};
     zip.resize(len);
     string out="\x89PNG\r\n\x1a\n",header;
     append32(header,im.w);append32(header,im.h);
@@ -63,7 +81,9 @@ string png(const Image& im){
 }
 
 bool unpng(const string& in,Image& out){
-    if(!zlibApi.unpack||in.size()<57||in.compare(0,8,"\x89PNG\r\n\x1a\n"))return false;
+    if(in.size()<57||in.compare(0,8,"\x89PNG\r\n\x1a\n"))return false;
+    auto& api=zlibApi();
+    if(!api.unpack)return false;
     int w=0,h=0,bpp=0;
     string data;
     bool end=false;
@@ -87,7 +107,7 @@ bool unpng(const string& in,Image& out){
     int stride=w*bpp+1;
     unsigned long len=stride*h;
     vector<unsigned char> raw(len);
-    if(zlibApi.unpack(raw.data(),&len,(const unsigned char*)data.data(),data.size())||len!=raw.size())return false;
+    if(api.unpack(raw.data(),&len,(const unsigned char*)data.data(),data.size())||len!=raw.size())return false;
     Image im(w,h);
     for(int y=0;y<h;y++){
         auto p=raw.data()+stride*y+1;

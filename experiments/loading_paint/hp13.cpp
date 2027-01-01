@@ -74,6 +74,9 @@ TaskResult executeTask(int id,const string& path,const string& input,const Canva
                 result.message="Opened";
             }
         }
+        if(!result.ok&&compressionState()==2&&
+            (result.message=="Save failed"||result.message=="Copy failed"||result.message=="Cannot open / invalid"))
+            result.message="No zlib - use BMP";
     }catch(const std::bad_alloc&){
         result.ok=false;result.incoming.reset();result.clipboard.clear();
         result.message="Not enough memory";

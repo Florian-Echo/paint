@@ -17,7 +17,7 @@ for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hp
 done
 ```
 
-完整 29 个构建文件，同一层级。task_test.cpp、animation_test.cpp、flow_benchmark.cpp 为桌面回归/性能测试，不要下载至 IDE 工程目录。使用与 v0.6 相同的 CMake/SDL 图形项目方式运行，不要单独编译 paint.cpp 或 codec_module.cpp。
+完整 29 个构建文件，同一层级。task_test.cpp、animation_test.cpp、flow_benchmark.cpp、startup_test.cpp 为桌面回归/性能测试，不要下载至 IDE 工程目录。使用与 v0.6 相同的 CMake/SDL 图形项目方式运行，不要单独编译 paint.cpp 或 codec_module.cpp。
 
 ### 已成功运行预览 1 的用户：只更新 10 个构建文件
 
@@ -96,6 +96,28 @@ fi
 ```
 
 第一次更新 CMakeLists.txt 后需要重新配置、生成 PCH 并构建一次；之后保留原 build 缓存，正常运行即可。观察 IDE 输出 Paint: standard-library PCH enabled 或 Building CXX object ... cmake_pch.hxx(.pch/.gch)，若能看到 PCH 生成而后续未修改不重新生成，即说明复用成功。不必重下其他源码。不支持 PCH 或出现兼容性问题时，可配置 `-DPAINT_ENABLE_PCH=OFF`；若使用 IDE 无法传入配置参数，将 CMakeLists.txt 的 `option(PAINT_ENABLE_PCH "Precompile shared C++ standard library headers" ON)` 改为 `set(PAINT_ENABLE_PCH OFF)` 再重新运行，即可按原独立 cpp 方式编译。不要清空画作目录或删除现有缓存；正式版 v0.6 不受本实验影响。
+
+### 首次启动与按需压缩库（更新 6 文件）
+
+启动时不再加载 zlib；第一次实际压缩/解压 PNG、PT3 的栅格层或 IM1 图片码时，通过 C++17 线程安全的局部静态对象加载系统 zlib，此后复用至进程退出。BMP、画图、动画预览无需 zlib；若库不可用，在相关操作中提示使用 BMP，不改变数据格式。原可选 CRC32 独立共享模块仍按任务加载/关闭。本次是实际按需加载的一步，不等于所有编解码源码都已移出主程序。
+
+首次画布（以及任何完全不透明的顶层脏区）如果顶层全不透明且图层不透明度为 255，直接上传原像素行：无需再合成下方图层、棋盘格或分配整幅中间显示缓冲。混合透明像素仍采用旧合成逻辑；未改变画作、图层与 PT3 格式。
+
+```sh
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-loading" &&
+for f in hp5.hpp hp5.cpp hp7.hpp hp7.cpp hp13.cpp paint.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/loading_paint/$f" -o "$f.tmp" || { echo "FAILED: $f"; break; }
+  if cmp -s "$f.tmp" "$f"; then
+    rm -f "$f.tmp"
+  else
+    mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+  fi
+done
+```
+
+更新涉及头文件，这一次可能重新编译多个 cpp（PCH 仍可复用，不应清理 build 目录）。编译完成进入程序后点 **Files**，底部直接显示 Boot x ms 与 Zlib Not loaded/Ready/Unavailable。Boot 是程序入口至首帧，不包含 IDE 编译；若 Boot 很短、点击运行到出现界面却很久，优先优化编译/打包而不是继续拆运行模块。未保存过压缩格式的干净启动应看到 Zlib Not loaded，首次压缩操作成功后显示 Ready。
+
+桌面每种渲染模式旧/新各 6 次、交替启动中位数（非平板数据）：dummy 软件首帧 40.25 → 17.50ms，程序内 Boot 54.75 → 31.90ms；Mesa 软件 GL 的 SDL GLES 首帧 86.85 → 67.90ms，Boot 190.80 → 178.40ms。减少了重复计算，但 SDL/图形驱动初始化也占时间；不等同于解决第一次完整编译。独立 startup_test.cpp 验证首次显示/BMP 不加载 zlib、第一次后台保存才加载、非透明/半透明区域及部分更新像素正确；桌面回归测试需在独立目录执行，不下载该测试到 IDE 工程。
 
 ## 2. 先独立预览动画
 

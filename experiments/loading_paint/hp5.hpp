@@ -33,7 +33,11 @@ struct Zlib {
 #endif
     }
 };
-extern Zlib zlibApi;
+// First compression/decompression request initializes zlib (thread-safe
+// local static); a clean launch, drawing, and BMP do not load it.
+Zlib& zlibApi();
+// 0 = untouched, 1 = available, 2 = unavailable, without triggering the load.
+int compressionState();
 using CodecCrcFn=uint32_t(*)(const unsigned char*,size_t);
 extern thread_local CodecCrcFn codecCrc;
 unsigned crc(const string& s,size_t start,size_t n);

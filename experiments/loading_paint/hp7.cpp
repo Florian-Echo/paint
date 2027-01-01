@@ -32,7 +32,6 @@ void App::init(bool probe){
 #endif
         if(probe)loadFavorites();
         if(probe&&ifstream(dir+"Paint-auto.paint").good()){status="Recovery available in Files";menu=2;}
-        if(!zlibApi.pack||!zlibApi.unpack)status="No zlib - use BMP";
 #ifdef __ANDROID__
         if(!directoryOK)status="Download/paint unavailable";
 #endif
@@ -142,6 +141,22 @@ void App::render(){
             bool uploaded=true;
             for(auto b:regions){
                 SDL_Rect r{b.l,b.t,b.r-b.l+1,b.b-b.t+1};
+                // An entirely opaque top visible layer already IS the output.
+                // Upload its original rows without allocating a second canvas,
+                // synthesizing checkerboard pixels, or compositing lower layers.
+                // Never use this shortcut if even one pixel is transparent.
+                bool opaque=n>0&&opacity[n-1]==255;
+                const Color* top=opaque?planes[n-1]:nullptr;
+                for(int j=0;opaque&&j<r.h;++j){
+                    auto row=top+size_t(r.y+j)*c.im.w+r.x;
+                    opaque=std::all_of(row,row+r.w,[](Color p){return (p>>24)==255;});
+                }
+                if(opaque){
+                    if(SDL_UpdateTexture(tex,&r,top+size_t(r.y)*c.im.w+r.x,c.im.w*4)!=0){
+                        uploaded=false;break;
+                    }
+                    continue;
+                }
                 display.resize(size_t(r.w)*r.h);
                 for(int j=0;j<r.h;j++)for(int i=0;i<r.w;i++){
                     int x=r.x+i,y=r.y+j;
@@ -210,8 +225,11 @@ void App::render(){
                     btn(286,279+i*68,306,"Save "+ext,34+i,true);
                     btn(604,279+i*68,307,"Open "+ext,37+i);
                 }
-                label({265,499,668,58},dir.empty()?".":dir,fg);
-                label({265,560,668,28},"Codec: "+lastCodec,fg);
+                label({265,497,668,43},dir.empty()?".":dir,fg);
+                label({265,540,668,25},"Codec: "+lastCodec,fg);
+                int z= compressionState();
+                string boot=bootMs>=0?"Boot "+to_string(bootMs)+" ms / ":"";
+                label({265,565,668,25},boot+"Zlib: "+(z==0?"Not loaded":z==1?"Ready":"Unavailable"),fg);
             }else if(menu==3){
                 label({270,138,550,48},"Share a code",fg);
                 btn(290,215,300,"Copy image",40,true);btn(610,215,300,"Copy project",41,true);
@@ -237,7 +255,7 @@ void App::mark(){
 void App::autosave(){
         if(busy()||animationPreview||!autoPending||down)return;
         bool saved=saveFile(dir+"Paint-auto.paint",projectCode(c,brush));
-        status=saved?"Autosaved":"Autosave failed";
+        status=saved?"Autosaved":compressionState()==2?"No zlib - use BMP":"Autosave failed";
         autoPending=false;refresh=true;
     }
 
@@ -304,12 +322,12 @@ void App::action(int id,bool confirmed){
                 ok=id==36?bmp(path,flat,true):saveFile(path,id==35?png(flat):encode(flat));
             }
             if(ok&&id==34)edited=false;
-            status=ok?"Saved slot "+to_string(slot):"Save failed";return;
+            status=ok?"Saved slot "+to_string(slot):(id!=36&&compressionState()==2?"No zlib - use BMP":"Save failed");return;
         }
         if(copying){
             auto s=id==41?projectCode(c,brush):encode(c.flatten());
             if(s.size()>400000){status="Too long - use file";return;}
-            status=!s.empty()&&SDL_SetClipboardText(s.c_str())==0?"Copied":"Copy failed";return;
+            status=!s.empty()&&SDL_SetClipboardText(s.c_str())==0?"Copied":compressionState()==2?"No zlib - use BMP":"Copy failed";return;
         }
         Image im(1,1);Canvas incoming(Image(1,1));
         bool ok=false;
@@ -328,7 +346,10 @@ void App::action(int id,bool confirmed){
             char* s=SDL_GetClipboardText();
             if(s){if(strlen(s)<=20*1024*1024)openCode(s);SDL_free(s);}
         }
-        if(!ok)return;
+        if(!ok){
+            if(id!=28&&id!=39&&compressionState()==2&&status=="Cannot open / invalid")status="No zlib - use BMP";
+            return;
+        }
         history=History();clearSelection();selecting=false;
         if(id==28||id==39||id==38)c=Canvas(move(im));else c=move(incoming);
         SDL_DestroyTexture(tex);tex=nullptr;
