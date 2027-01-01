@@ -44,7 +44,13 @@ paint (main)
 │   ├── ui.cpp
 │   ├── layers.cpp
 │   ├── tiles.cpp
-│   └── selection.cpp
+│   ├── selection.cpp
+│   └── environment/       # 独立环境检测，不影响正式版
+│       ├── README.md
+│       ├── run_terminal.sh
+│       ├── build_test/
+│       ├── module_test/
+│       └── gpu_test/
 └── experiments/
     └── multi_cpp/
         ├── main.cpp
@@ -58,6 +64,7 @@ paint (main)
 | src/hp1.hpp 至 hp9.hpp | 基础类型、画布、笔刷、撤销、编码、文件读写、界面、存档、选区 | 必须，全部放在主文件旁边 |
 | tools/paint_upgrade.cpp | 独立的旧工程升级工具 | 仅升级旧作品时需要 |
 | tests/ | 自动化功能回归测试 | 不需要 |
+| tests/environment/ | 平板增量编译、动态模块、GPU 和有界性能检测 | 仅本次环境检测需要 |
 | experiments/multi_cpp/ | 原来的 Cxxdroid 多文件协作测试 | 不需要 |
 
 ### 3. 下载、更新与启动正式程序
@@ -142,18 +149,23 @@ PT1、PT2、PT3 是文件内部版本标识，工程文件统一使用 .paint �
 
 v0.5 已通过桌面自动化测试及 PT1 / PT2 转换校验，平板实测尚待完成。若遇到问题，记录功能、操作步骤、报错或卡顿表现即可。桌面开发者测试命令仍见文末。
 
-### 6. 后续增量编译环境测试（v0.6 计划，暂不影响使用）
+### 6. 平板环境检测（独立套件 v1，暂不影响正式版）
 
-方便时可查看 Cxxdroid 的 Samples / Projects 是否有 CMakeLists.txt 示例，也可在终端运行：
+环境检测现已独立加入 `tests/environment/`。从终端起始目录下载全部 10 个文件：
 
 ```sh
-command -v cmake
-command -v make
-command -v ninja
-command -v clang++
+mkdir -p Download/paint-environment && cd Download/paint-environment &&
+mkdir -p build_test module_test gpu_test &&
+for f in README.md run_terminal.sh build_test/CMakeLists.txt build_test/main.cpp build_test/helper.cpp module_test/CMakeLists.txt module_test/probe.cpp module_test/module_test.cpp gpu_test/CMakeLists.txt gpu_test/gpu_test.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tests/environment/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
+done
 ```
 
-记录输出即可。如果没有输出，可能是该工具没有加入终端 PATH，需要结合 Cxxdroid 的项目示例进一步判断。目前正式版仍按上面的 10 文件方式下载运行，CMake 构建和目标文件复用尚未完成平板验证。
+- 确认下载完整，执行 `sh run_terminal.sh`，生成终端构建、动态模块及 CPU 合成报告。
+- 按 [完整环境检测指南](tests/environment/README.md) 将 build_test、gpu_test 分别放到新的 Cxxdroid 项目目录，检测 IDE 缓存以及 GLES 着色器、FBO、纹理上传和图层混合。
+- 回传 Paint-env-terminal-*.txt、Paint-env-gpu.txt（或 Pastebin 链接），附 IDE 三次构建的日志或截图；如果工具不在 PATH 或执行权限受限，记录原始报错即可，不修改系统安全设置。
+- 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**平板 Cxxdroid 的真实编译缓存、模块权限、GPU 版本和性能仍待验证。** 不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
 
 ---
 
