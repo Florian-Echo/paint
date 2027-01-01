@@ -9,7 +9,7 @@ C++17，SDL2，离线多图层绘画。SDL_ttf 可选，无法读取字体时使
 
 ### 1. 获取最新版 README
 
-从平板终端平时能看到 Download 的起始目录执行（后续下载命令也从这个目录开始）：
+获取 README 仍可以保存到 Download；下方多文件项目将直接下载到 Cxxdroid 的 files/ 下，免去手动移动。此处从平时能看到 Download 的起始目录执行：
 
 ```sh
 mkdir -p Download &&
@@ -72,7 +72,8 @@ paint (main)
 v0.5 需要完整的 10 个源码文件（新增 hp9.hpp）。首次安装或从任意旧版更新均可执行：
 
 ```sh
-mkdir -p Download/paint && cd Download/paint &&
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint" &&
 for f in paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp; do
   curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
   mv "$f.tmp" "$f" || break
@@ -81,7 +82,7 @@ done
 
 1. 更新之前退出 Paint，备份重要画作、源码和 Paint-colors.txt。
 2. 确认下载过程没有报错，检查 paint.cpp 与 hp1.hpp 至 hp9.hpp 是否齐全。如果有下载失败，重新执行完整下载命令，确保所有源码来自当前版本。
-3. 将 Download/paint 中这 10 个文件统一放入已验证可运行的 Cxxdroid 应用目录 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint/`。用户已确认可在 files/ 下自行新建子目录，主文件及所引用文件放在同一层。下载目录与实际项目目录不同；其他设备以其实际路径为准。
+3. 这 10 个文件已直接下载至已验证可运行的 Cxxdroid 应用目录 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint/`。用户已确认可在 files/ 下自行新建子目录，主文件及所引用文件放在同一层。无需手动移动；其他设备以其实际路径为准。若目录权限错误，才下载到 Download 后手动复制。
 4. 只打开 paint.cpp，然后编译运行。建议横屏。平板日常使用无需下载 tests、experiments 或转换工具。
 
 ### 4. 旧画作升级（按需执行）
@@ -90,10 +91,10 @@ done
 
 2027-01-01 转换工具链接修复：此前平板出现 SDL_LoadObject、SDL_LoadFunction 的 undefined reference 报错。现已取消转换工具对 SDL 的依赖，直接加载系统 zlib。如果已下载 v0.5 的转换工具，只需在转换工具项目内更新 paint_upgrade.cpp、hp5.hpp、hp6.hpp。正式绘画程序无需重新下载。
 
-已安装转换工具的用户可从终端起始目录运行（然后将更新的三个文件复制到实际转换工具项目目录）：
+已按此路径安装转换工具的用户可在终端直接运行（若之前的转换工具位于其他子目录，先确认其实际路径）：
 
 ```sh
-cd Download/paint_upgrade &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint_upgrade" &&
 curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tools/paint_upgrade.cpp" -o paint_upgrade.cpp.tmp &&
 mv paint_upgrade.cpp.tmp paint_upgrade.cpp &&
 for f in hp5.hpp hp6.hpp; do
@@ -102,10 +103,11 @@ for f in hp5.hpp hp6.hpp; do
 done
 ```
 
-从终端起始目录单独下载：
+首次安装转换工具直接完整下载到独立子目录：
 
 ```sh
-mkdir -p Download/paint_upgrade && cd Download/paint_upgrade &&
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint_upgrade" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint_upgrade" &&
 curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tools/paint_upgrade.cpp" -o paint_upgrade.cpp &&
 for f in hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp; do
   curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
@@ -113,7 +115,7 @@ for f in hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp; do
 done
 ```
 
-- 将转换工具和这 8 个头文件放在另一个 Cxxdroid 项目内，打开 paint_upgrade.cpp 运行。
+- 转换工具和这 8 个头文件已在独立的 paint_upgrade/ 项目内，同一层级；打开 paint_upgrade.cpp 运行。
 - 如果此时出现 dlopen、dlsym 的 undefined reference，给转换工具增加链接参数 -ldl，再重新编译。无需链接 SDL2。
 - 按提示输入旧 .paint 文件或其所在文件夹的路径。工具通过文件内部标识识别版本，支持批量升级并保留原件。
 - 输出文件为 原名.pt3.paint。将成功转换的副本放进 Paint 的 Files 面板显示的目录，改名为未占用的 Paint-N.paint（N 为 1 至 99），选择对应槽位打开。
@@ -151,10 +153,11 @@ v0.5 已通过桌面自动化测试及 PT1 / PT2 转换校验，平板实测尚�
 
 ### 6. 平板环境检测（独立套件 v1，暂不影响正式版）
 
-环境检测现已独立加入 `tests/environment/`。从终端起始目录下载全部 10 个文件：
+环境检测现已独立加入 `tests/environment/`。直接下载全部 10 个文件到 Cxxdroid 应用目录中的独立套件：
 
 ```sh
-mkdir -p Download/paint-environment && cd Download/paint-environment &&
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-environment" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-environment" &&
 mkdir -p build_test module_test gpu_test &&
 for f in README.md run_terminal.sh build_test/CMakeLists.txt build_test/main.cpp build_test/helper.cpp module_test/CMakeLists.txt module_test/probe.cpp module_test/module_test.cpp gpu_test/CMakeLists.txt gpu_test/gpu_test.cpp; do
   curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tests/environment/$f" -o "$f.tmp" &&
@@ -163,9 +166,11 @@ done
 ```
 
 - 确认下载完整，执行 `sh run_terminal.sh`，生成终端构建、动态模块及 CPU 合成报告。
-- 按 [完整环境检测指南](tests/environment/README.md) 将 build_test、gpu_test 分别放到 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/` 下的新子目录，例如 paint-env-build/、paint-env-gpu/，不要覆盖正式 paint/ 目录。检测 IDE 缓存、GLES 着色器、FBO、纹理上传和图层混合；CMake 图形项目能否在此目录直接运行仍待实测。
+- 按 [完整环境检测指南](tests/environment/README.md) 在独立的 paint-environment/build_test/、paint-environment/gpu_test/ 中尝试 IDE 测试。已搬到 paint-env-build/、paint-env-gpu/ 的用户可继续使用原有副本，无需重复下载。检测 IDE 缓存、GLES、FBO、纹理上传和图层混合；IDE 对 CMake 项目的支持仍待实测。
 - 回传 Paint-env-terminal-*.txt、Paint-env-gpu.txt（或 Pastebin 链接），附 IDE 三次构建的日志或截图；如果工具不在 PATH 或执行权限受限，记录原始报错即可，不修改系统安全设置。
 - 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**平板 Cxxdroid 的真实编译缓存、模块权限、GPU 版本和性能仍待验证。** 不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
+
+后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 
 ---
 
