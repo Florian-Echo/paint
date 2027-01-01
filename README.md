@@ -1,10 +1,10 @@
-# Paint 0.5 · Cxxdroid 平板试用版
+# Paint 0.6 · Cxxdroid 平板正式版
 
 C++17，SDL2，离线多图层绘画。SDL_ttf 可选，无法读取字体时使用内置小字。PNG、工程与分享码在运行时加载系统 zlib。若提示 No zlib，仍可使用 BMP。无需安装独立 APK。
 
 ## 快速指南（每次更新先看这里）
 
-当前版本：**v0.5** · 工程存储版本：**PT3**。
+当前版本：**v0.6（CMake 独立编译）** · 工程存储版本：**PT3**。
 每次发布新版本时同步更新本节的版本号、目录结构、下载文件清单（注明新增或修改项）、安装与测试步骤以及工程格式升级方式。后文保留详细功能说明。
 
 ### 1. 获取最新版 README
@@ -26,17 +26,13 @@ main 是 GitHub 的分支名，src 等是该分支里的目录。
 ```text
 paint (main)
 ├── README.md
-├── src/
+├── src/                  # v0.6 正式版
+│   ├── CMakeLists.txt
 │   ├── paint.cpp
-│   ├── hp1.hpp
-│   ├── hp2.hpp
-│   ├── hp3.hpp
-│   ├── hp4.hpp
-│   ├── hp5.hpp
-│   ├── hp6.hpp
-│   ├── hp7.hpp
-│   ├── hp8.hpp
-│   └── hp9.hpp
+│   ├── hp1.hpp … hp9.hpp
+│   └── hp2.cpp … hp12.cpp
+├── legacy/
+│   └── v0.5/              # 旧版单入口源码，亦供升级器使用
 ├── tools/
 │   └── paint_upgrade.cpp
 ├── tests/
@@ -66,8 +62,9 @@ paint (main)
 | 目录 / 文件 | 作用 | 平板正常使用是否需要 |
 | --- | --- | --- |
 | README.md | 下载、更新、测试及操作手册 | 建议 |
-| src/paint.cpp | 正式程序入口 | 必须 |
-| src/hp1.hpp 至 hp9.hpp | 基础类型、画布、笔刷、撤销、编码、文件读写、界面、存档、选区 | 必须，全部放在主文件旁边 |
+| src/CMakeLists.txt、src/paint.cpp | 构建配置和正式入口 | 必须 |
+| src/hp1.hpp 至 hp9.hpp、hp2.cpp 至 hp12.cpp | 独立模块及声明 | 必须，全部放在主文件旁边 |
+| legacy/v0.5/ | 旧版归档及独立转换工具的头文件 | 仅回退或升级旧作品时需要 |
 | tools/paint_upgrade.cpp | 独立的旧工程升级工具 | 仅升级旧作品时需要 |
 | tests/ | 自动化功能回归测试 | 不需要 |
 | tests/environment/ | 平板增量编译、动态模块、GPU 和有界性能检测 | 仅本次环境检测需要 |
@@ -76,27 +73,28 @@ paint (main)
 
 ### 3. 下载、更新与启动正式程序
 
-v0.5 需要完整的 10 个源码文件（新增 hp9.hpp）。首次安装或从任意旧版更新均可执行：
+v0.6 已采用 CMake 独立编译架构，需全部 22 个文件。先退出旧版，备份画作及自改源码；下载至原正式程序所在 files/paint/，不需手动移动，不要混用旧版头文件。
 
 ```sh
 mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint" &&
 cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint" &&
-for f in paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp; do
+for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp; do
   curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
-  mv "$f.tmp" "$f" || break
+  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
 done
 ```
 
-1. 更新之前退出 Paint，备份重要画作、源码和 Paint-colors.txt。
-2. 确认下载过程没有报错，检查 paint.cpp 与 hp1.hpp 至 hp9.hpp 是否齐全。如果有下载失败，重新执行完整下载命令，确保所有源码来自当前版本。
-3. 这 10 个文件已直接下载至已验证可运行的 Cxxdroid 应用目录 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint/`。用户已确认可在 files/ 下自行新建子目录，主文件及所引用文件放在同一层。无需手动移动；其他设备以其实际路径为准。若目录权限错误，才下载到 Download 后手动复制。
-4. 只打开 paint.cpp，然后编译运行。建议横屏。平板日常使用无需下载 tests、experiments 或转换工具。
+确认所有 22 个文件齐全，没有 FAILED。打开 Cxxdroid 的 CMake/SDL 图形项目运行，不要只编译 paint.cpp；保留 IDE 的构建缓存。预览版目录 paint-cmake/ 可以保留，不作为正式版安装位置。
+
+**画作存储目录**与源码分离：Android 正式版启动时自动创建 `/sdcard/Download/paint/`，即 `/storage/emulated/0/Download/paint/`。工程、图片、图片码、自动存档与收藏颜色均保存在此处。若无法写入，将显示 Download/paint unavailable 或 Save failed，不会自动改存到源码目录。Files 面板显示目标目录。
+
+旧版 v0.5 的画作可能位于 Download/ 根目录或旧 SDL 偏好目录，架构预览版则存在单独的 Paint-CMake-preview 偏好目录。原文件不会删除或自动移动；如需使用，请复制重要 PT3 画作到 Download/paint/ 的空闲槽（例如 Paint-3.paint），无需格式升级。收藏颜色文件同名时先备份；不要覆盖已有画作。旧版源码可从 legacy/v0.5/ 获取并在独立目录运行。
 
 ### 4. 旧画作升级（按需执行）
 
 当前 Paint 只加载 PT3 工程和 IM1 图片码。有 PT1 或 PT2 工程时，使用独立转换工具。
 
-2027-01-01 转换工具链接修复：此前平板出现 SDL_LoadObject、SDL_LoadFunction 的 undefined reference 报错。现已取消转换工具对 SDL 的依赖，直接加载系统 zlib。如果已下载 v0.5 的转换工具，只需在转换工具项目内更新 paint_upgrade.cpp、hp5.hpp、hp6.hpp。正式绘画程序无需重新下载。
+2027-01-01 转换工具链接修复：此前平板出现 SDL_LoadObject、SDL_LoadFunction 的 undefined reference 报错。现已取消转换工具对 SDL 的依赖，直接加载系统 zlib。如果已下载 v0.5 的转换工具，只需在转换工具项目内更新 paint_upgrade.cpp、hp5.hpp、hp6.hpp。v0.6 未改变 PT3，已可用的转换工具无需重新下载。其头文件仍使用旧版 header-only 实现，现已归档至 legacy/v0.5/，不要与 v0.6 模块头文件混用。
 
 已按此路径安装转换工具的用户可在终端直接运行（若之前的转换工具位于其他子目录，先确认其实际路径）：
 
@@ -105,7 +103,7 @@ cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint_upgrade" &&
 curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tools/paint_upgrade.cpp" -o paint_upgrade.cpp.tmp &&
 mv paint_upgrade.cpp.tmp paint_upgrade.cpp &&
 for f in hp5.hpp hp6.hpp; do
-  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/legacy/v0.5/$f" -o "$f.tmp" &&
   mv "$f.tmp" "$f" || break
 done
 ```
@@ -117,7 +115,7 @@ mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint_upgrade"
 cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint_upgrade" &&
 curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tools/paint_upgrade.cpp" -o paint_upgrade.cpp &&
 for f in hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp; do
-  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/legacy/v0.5/$f" -o "$f.tmp" &&
   mv "$f.tmp" "$f" || break
 done
 ```
@@ -140,13 +138,13 @@ done
 
 PT1、PT2、PT3 是文件内部版本标识，工程文件统一使用 .paint 后缀。画作与设置保存在 Files 面板显示的实际目录，与源码目录分开管理。
 
-### 5. 平板功能测试（v0.5）
+### 5. 平板功能测试（v0.6）
 
 建议使用新的空白画布和空闲的保存槽进行测试，以免覆盖已有作品。
 
 | 测试项目 | 操作步骤 | 预期结果 |
 | --- | --- | --- |
-| 启动与绘画 | 运行 paint.cpp，使用 Pen、Eraser、Fill、Pick | 正常启动、绘画、擦除、填充及取色 |
+| 启动与绘画 | 运行 CMake/SDL 图形项目，使用 Pen、Eraser、Fill、Pick | 正常启动、绘画、擦除、填充及取色 |
 | 缩放与图形 | 双指缩放、平移；拖动较大的 Line、Rect、Oval | 画布正常缩放移动，拖动时流畅显示预览 |
 | 撤回性能 | 绘制短笔画、长对角线，再反复 Undo / Redo | 图像正确恢复，短笔画刷新无明显延迟为目标 |
 | 调色与笔刷 | 试用 HSV / RGB 和 Brush 的 Round、Soft、Pencil、Marker | 颜色、半径及不透明度设置生效 |
@@ -156,7 +154,7 @@ PT1、PT2、PT3 是文件内部版本标识，工程文件统一使用 .paint �
 | 工程与图片码 | 保存到空槽后重新打开 PT3 工程，再生成 IM1 图片码并恢复 | 工程保留图层与笔画，图片码还原合成图 |
 | 旧工程升级（如有） | 用独立工具升级 PT1 / PT2，再打开 PT3 副本 | 原始文件仍在，旧画作及图层信息正确保留 |
 
-v0.5 已通过桌面自动化测试及 PT1 / PT2 转换校验，平板实测尚待完成。若遇到问题，记录功能、操作步骤、报错或卡顿表现即可。桌面开发者测试命令仍见文末。
+正式版保留已验证的 CMake 架构预览及 v0.5 的 PT3 格式；桌面已重新编译和执行五项回归测试。请在平板确认正式版的新 Download/paint 目录可写；Cxxdroid IDE 缓存行为仍未确认。若遇到问题，记录功能、操作步骤、报错或卡顿表现即可。桌面开发者测试命令仍见文末。
 
 ### 6. 平板环境检测（独立套件 v1，暂不影响正式版）
 
@@ -175,26 +173,22 @@ done
 - 确认下载完整，执行 `sh run_terminal.sh`，生成终端构建、动态模块及 CPU 合成报告。
 - 按 [完整环境检测指南](tests/environment/README.md) 在独立的 paint-environment/build_test/、paint-environment/gpu_test/ 中尝试 IDE 测试。已搬到 paint-env-build/、paint-env-gpu/ 的用户可继续使用原有副本，无需重复下载。检测 IDE 缓存、GLES、FBO、纹理上传和图层混合；IDE 对 CMake 项目的支持仍待实测。
 - 回传 Paint-env-terminal-*.txt、Paint-env-gpu.txt（或 Pastebin 链接），附 IDE 三次构建的日志或截图；如果工具不在 PATH 或执行权限受限，记录原始报错即可，不修改系统安全设置。
-- 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**2027-01-01 平板实测：终端增量编译、并行构建、自定义 `.so` 两轮加载调用、CPU 合成及 GPU 检测均已通过。** Adreno 610 实际支持 OpenGL ES 3.2，最大纹理尺寸查询为 16384（不代表产品画布可分配该尺寸）。IDE 多文件程序已运行通过，但 IDE 是否保留编译缓存仍未确认；终端加载共享库不代表 IDE 图形进程已验证。已完成的终端/GPU 检测无需重复。第三次 IDE 运行也通过，但日志缺少编译信息；不再阻塞开发，改用已验证的终端增量构建作为后备。详见检测指南。不改变 v0.5/PT3 正式源码，不需覆盖已有项目。
+- 已在 Linux 桌面跑通增量构建、动态模块重开、CPU 合成；GPU 在 Mesa 软件渲染中验证通过。**2027-01-01 平板实测：终端增量编译、并行构建、自定义 `.so` 两轮加载调用、CPU 合成及 GPU 检测均已通过。** Adreno 610 实际支持 OpenGL ES 3.2，最大纹理尺寸查询为 16384（不代表产品画布可分配该尺寸）。IDE 多文件程序已运行通过，但 IDE 是否保留编译缓存仍未确认；终端加载共享库不代表 IDE 图形进程已验证。已完成的终端/GPU 检测无需重复。第三次 IDE 运行也通过，但日志缺少编译信息；不再阻塞开发，改用已验证的终端增量构建作为后备。详见检测指南。环境检测本身独立于正式源码，不需要覆盖已有项目。
 
-### 7. CMake 架构预览 1（独立实验，PT3 格式不变）
+### 7. CMake 架构与增量构建
 
-新增 [experiments/cmake_paint/](experiments/cmake_paint/README.md)，不覆盖正式版 src/。本阶段不增加绘画功能、不改用 GLES、不改变工程格式。主程序及 11 个辅助实现文件独立编译，高频像素操作和模板保留内联。预览版使用独立偏好目录，避免覆盖稳定版自动存档。
+CMake 架构预览现已提升为 v0.6 正式版，源码在 src/。历史预览仍在 [experiments/cmake_paint/](experiments/cmake_paint/README.md)，旧单入口正式版在 legacy/v0.5/。本次没有引入 GLES 渲染、动态模块和加载动画，仍保留原绘画功能与 PT3 格式。
 
-在平板终端直接下载全部 22 个文件到 files/paint-cmake/：
+若需从终端验证正式版的 CMake 构建与独立缓存，使用 Cxxdroid 已验证的私有临时目录（仅构建，不直接执行特殊 GUI 共享对象）：
 
 ```sh
-mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cmake" &&
-cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-cmake" &&
-for f in CMakeLists.txt paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp hp7.cpp hp8.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp; do
-  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/cmake_paint/$f" -o "$f.tmp" &&
-  mv "$f.tmp" "$f" || { echo "FAILED: $f"; break; }
-done
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint" &&
+test -n "$TMPDIR" &&
+cmake -S . -B "$TMPDIR/paint-build" -DCMAKE_BUILD_TYPE=Release &&
+cmake --build "$TMPDIR/paint-build" --parallel 2 --verbose
 ```
 
-- 通过 Cxxdroid CMake/SDL 图形项目入口运行，不能只编译 paint.cpp。先以测试画布验证启动、画笔、撤回、图层、选区、调色、PT3 保存再打开。若 TTF 库未检测到，则使用内置字形。
-- 终端增量构建命令、模块清单与验证方法见 [预览版详细指南](experiments/cmake_paint/README.md)。保留构建缓存；IDE 缓存复用尚未确认。
-- 桌面独立编译链接、原五项功能回归和 Make 增量检查已通过；本环境无 CMake 可执行文件，CMake 配置和安卓 SDL 特殊链接仍需平板验证。稳定版和升级器无需重新下载。
+随后重复最后一行即可增量构建。不要删除缓存；IDE 和终端缓存可能不同。高频像素操作与模板继续保留内联。SDL2_ttf 由 CMake 检测，缺失时用内置字形。
 
 后文保留详细功能说明及原 Download 手动迁移方法；日常下载请优先使用本快速指南中的 files/ 直达命令。
 
@@ -202,15 +196,7 @@ done
 
 ## 下载和启动
 
-从平时能看到 Download 的终端起始目录运行。更新前请备份自己改动的源码。
-
-```sh
-mkdir -p Download/paint && cd Download/paint && for f in paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp; do curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f" || break; done
-```
-
-确认 10 个文件齐全，放在已验证可用的 Cxxdroid 项目目录的同一层。只打开 paint.cpp 编译运行。建议横屏。无需下载 experiments 或 tests。
-
-升级到 0.5 时请一起更新 src 中的 10 个文件。务必关闭运行中的程序再替换。旧工程的转换方式见下文。
+请优先使用快速指南第 3 节中的 files/paint 直达下载命令。若设备无法直接写入 Cxxdroid 应用 files/ 目录，可先下载全部 22 个文件至其他独立临时目录，再复制到项目目录。CMake 项目包含所有实现文件，不能只编译主 cpp。更新前退出程序并备份画作与自改源码。
 
 ## 绘画
 
@@ -238,18 +224,18 @@ mkdir -p Download/paint && cd Download/paint && for f in paint.cpp hp1.hpp hp2.h
 
 ## 保存与分享
 
-Files 显示实际目录，Android 优先尝试 /sdcard/Download/，失败时使用 SDL 的应用目录或当前目录。用 + 和 - 选 1 至 99 号槽。例如第 1 槽使用 Paint-1.paint、Paint-1.png、Paint-1.bmp。导入外部图片时放到显示的目录并按槽位命名。不要覆盖已有作品。
+Files 显示实际目录。Android v0.6 固定使用 /sdcard/Download/paint/，启动自动创建；写入失败则提示错误，不改存到源码目录。其他平台使用 SDL 偏好目录（无法取得时使用当前目录）。用 + 和 - 选 1 至 99 号槽。例如第 1 槽使用 Paint-1.paint、Paint-1.png、Paint-1.bmp。导入外部图片时放到显示的目录并按槽位命名。不要覆盖已有作品。
 
 - Save Project 保存工程。Open Project 读取。PT3 保存像素图层、可编辑笔画、图层属性、选中层及笔刷设置，不含撤销历史。空闲约五秒尝试写入一份 Paint-auto.paint，启动时若存在可点 Recover autosave。新绘画可能替换自动存档，请手动保存重要作品。
 - Save PNG / Open PNG 支持 8 位非隔行 RGB、RGBA，保留透明度，导出只合成可见图层。BMP 导出使用白底。BMP 适用于常规正高度位图。
 - Code 菜单的 Copy image 和 Copy project 分别生成 IM1 和 PT3 文本，可用 Paste code from clipboard 恢复。超过 400000 字符时改用 Save image code 和 Open image code（Paint-1.txt 等），工程码则直接分享 .paint 文件。两者使用 PNG、CRC32 和无填充 Base64。只打开可信来源的文件。
-- 自动保存和编码为同步操作，复杂画作可能短暂停顿。0.5 新功能仍待平板实测。暂无压感。
+- 自动保存和编码为同步操作，复杂画作可能短暂停顿。新存储目录需在平板确认可写。暂无压感。
 
 ## 旧工程与独立转换程序
 
-Paint 0.5 读取 PT3 工程和 IM1 图片码。从 PT1 或 PT2 升级请运行独立工具 tools/paint_upgrade.cpp，它根据文件内的 PT1、PT2、PT3 标识自动识别版本。旧图层作为位图迁移，保留画布尺寸、像素、图层顺序、透明度及锁定状态。
+Paint 0.6 读取 PT3 工程和 IM1 图片码。从 PT1 或 PT2 升级请运行独立工具 tools/paint_upgrade.cpp，它根据文件内的 PT1、PT2、PT3 标识自动识别版本。旧图层作为位图迁移，保留画布尺寸、像素、图层顺序、透明度及锁定状态。
 
-在平板上将工具源码与新版 hp1.hpp 至 hp8.hpp 放在单独的工具项目里，打开 paint_upgrade.cpp 运行，输入旧文件或文件夹路径。文件夹只转换当前目录的 .paint 文件。工具需要系统 zlib 和 POSIX 动态加载支持，无需 SDL。也可在 Linux 桌面运行：
+在平板上将工具源码与 legacy/v0.5/ 中的 hp1.hpp 至 hp8.hpp 放在单独的工具项目里，打开 paint_upgrade.cpp 运行，输入旧文件或文件夹路径。文件夹只转换当前目录的 .paint 文件。工具需要系统 zlib 和 POSIX 动态加载支持，无需 SDL。也可在 Linux 桌面运行：
 
 ```sh
 g++ -std=c++17 -O2 tools/paint_upgrade.cpp -ldl -o paint_upgrade
@@ -264,8 +250,11 @@ g++ -std=c++17 -O2 tools/paint_upgrade.cpp -ldl -o paint_upgrade
 
 ```sh
 work=$(mktemp -d)
+for f in src/hp*.cpp; do
+  g++ -std=c++17 -O2 -DPAINT_TTF=1 $(pkg-config --cflags sdl2 SDL2_ttf) -c "$f" -o "$work/$(basename "$f").o" || exit 1
+done
 for t in core ui layers tiles selection; do
-  g++ -std=c++17 -O2 tests/$t.cpp $(pkg-config --cflags --libs sdl2 SDL2_ttf) -o "$work/$t" || exit 1
+  g++ -std=c++17 -O2 -DPAINT_TTF=1 tests/$t.cpp "$work"/*.o $(pkg-config --cflags --libs sdl2 SDL2_ttf) -o "$work/$t" || exit 1
   (cd "$work" && SDL_VIDEODRIVER=dummy "./$t") || exit 1
 done
 ```

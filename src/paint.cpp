@@ -1,8 +1,4 @@
-// Paint 0.5 for Cxxdroid. Keep hp1.hpp ... hp9.hpp beside this file.
-#include <SDL2/SDL.h>
-#if __has_include(<SDL2/SDL_ttf.h>)
-#include <SDL2/SDL_ttf.h>
-#endif
+// Paint 0.6 CMake release. Build the entire CMake project.
 #include "hp7.hpp"
 
 int main(int argc,char** argv){

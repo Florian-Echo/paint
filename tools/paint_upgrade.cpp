@@ -3,7 +3,7 @@
 #if __has_include("hp8.hpp")
 #include "hp8.hpp"
 #else
-#include "../src/hp8.hpp"
+#include "../legacy/v0.5/hp8.hpp"
 #endif
 #include <iostream>
 #include <cerrno>
