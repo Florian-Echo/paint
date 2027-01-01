@@ -17,6 +17,7 @@ inline bool saveFile(const string& path,const string& data){
     f.write(data.data(),data.size());f.close();
     return f.good()&&rename(temp.c_str(),path.c_str())==0;
 }
+#ifndef PAINT_CONSOLE_ONLY
 inline bool bmp(const string& path,Image& im,bool save){
     if(save){
         auto s=SDL_CreateRGBSurfaceFrom(im.p.data(),im.w,im.h,32,im.w*4,0xff0000,0xff00,255,0);
@@ -41,4 +42,5 @@ inline bool bmp(const string& path,Image& im,bool save){
     }
     SDL_FreeSurface(s);return true;
 }
+#endif
 }

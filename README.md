@@ -81,6 +81,20 @@ done
 
 当前 Paint 只加载 PT3 工程和 IM1 图片码。有 PT1 或 PT2 工程时，使用独立转换工具。
 
+2027-01-01 转换工具链接修复：此前平板出现 SDL_LoadObject、SDL_LoadFunction 的 undefined reference 报错。现已取消转换工具对 SDL 的依赖，直接加载系统 zlib。如果已下载 v0.5 的转换工具，只需在转换工具项目内更新 paint_upgrade.cpp、hp5.hpp、hp6.hpp。正式绘画程序无需重新下载。
+
+已安装转换工具的用户可从终端起始目录运行（然后将更新的三个文件复制到实际转换工具项目目录）：
+
+```sh
+cd Download/paint_upgrade &&
+curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tools/paint_upgrade.cpp" -o paint_upgrade.cpp.tmp &&
+mv paint_upgrade.cpp.tmp paint_upgrade.cpp &&
+for f in hp5.hpp hp6.hpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/src/$f" -o "$f.tmp" &&
+  mv "$f.tmp" "$f" || break
+done
+```
+
 从终端起始目录单独下载：
 
 ```sh
@@ -93,6 +107,7 @@ done
 ```
 
 - 将转换工具和这 8 个头文件放在另一个 Cxxdroid 项目内，打开 paint_upgrade.cpp 运行。
+- 如果此时出现 dlopen、dlsym 的 undefined reference，给转换工具增加链接参数 -ldl，再重新编译。无需链接 SDL2。
 - 按提示输入旧 .paint 文件或其所在文件夹的路径。工具通过文件内部标识识别版本，支持批量升级并保留原件。
 - 输出文件为 原名.pt3.paint。将成功转换的副本放进 Paint 的 Files 面板显示的目录，改名为未占用的 Paint-N.paint（N 为 1 至 99），选择对应槽位打开。
 - 原有图层保留为位图。新建 Stroke layer 后绘制的新笔画具备独立编辑能力。
@@ -191,10 +206,10 @@ Files 显示实际目录，Android 优先尝试 /sdcard/Download/，失败时使
 
 Paint 0.5 读取 PT3 工程和 IM1 图片码。从 PT1 或 PT2 升级请运行独立工具 tools/paint_upgrade.cpp，它根据文件内的 PT1、PT2、PT3 标识自动识别版本。旧图层作为位图迁移，保留画布尺寸、像素、图层顺序、透明度及锁定状态。
 
-在平板上将工具源码与新版 hp1.hpp 至 hp8.hpp 放在单独的工具项目里，打开 paint_upgrade.cpp 运行，输入旧文件或文件夹路径。文件夹只转换当前目录的 .paint 文件。工具需要 SDL2 和系统 zlib。也可在 Linux 桌面运行：
+在平板上将工具源码与新版 hp1.hpp 至 hp8.hpp 放在单独的工具项目里，打开 paint_upgrade.cpp 运行，输入旧文件或文件夹路径。文件夹只转换当前目录的 .paint 文件。工具需要系统 zlib 和 POSIX 动态加载支持，无需 SDL。也可在 Linux 桌面运行：
 
 ```sh
-g++ -std=c++17 -O2 tools/paint_upgrade.cpp $(pkg-config --cflags --libs sdl2) -o paint_upgrade
+g++ -std=c++17 -O2 tools/paint_upgrade.cpp -ldl -o paint_upgrade
 ./paint_upgrade /path/to/old.paint
 ```
 

@@ -1,6 +1,10 @@
 #pragma once
 #include "hp4.hpp"
+#ifdef PAINT_CONSOLE_ONLY
+#include <dlfcn.h>
+#else
 #include <SDL2/SDL.h>
+#endif
 namespace paint {
 // Load system zlib without requiring a separate linker flag in Cxxdroid.
 struct Zlib {
@@ -8,12 +12,21 @@ struct Zlib {
     Fn pack=nullptr,unpack=nullptr;
     void* lib=nullptr;
     Zlib(){
+#ifdef PAINT_CONSOLE_ONLY
+        for(auto name:{"libz.so","libz.so.1"})
+            if((lib=dlopen(name,RTLD_NOW|RTLD_LOCAL)))break;
+        if(lib){
+            pack=reinterpret_cast<Fn>(dlsym(lib,"compress"));
+            unpack=reinterpret_cast<Fn>(dlsym(lib,"uncompress"));
+        }
+#else
         for(auto name:{"libz.so","libz.so.1","zlib1.dll"})
             if((lib=SDL_LoadObject(name)))break;
         if(lib){
             pack=(Fn)SDL_LoadFunction(lib,"compress");
             unpack=(Fn)SDL_LoadFunction(lib,"uncompress");
         }
+#endif
     }
 };
 inline Zlib zlibApi;

@@ -1,5 +1,5 @@
 // Standalone console entry point. On a tablet put it beside hp1..hp8.
-#define SDL_MAIN_HANDLED
+#define PAINT_CONSOLE_ONLY
 #if __has_include("hp8.hpp")
 #include "hp8.hpp"
 #else
@@ -66,6 +66,10 @@ static bool upgrade(const string& file){
     cout<<"Verified: "<<out<<"\n";return true;
 }
 int main(int argc,char** argv){
+    if(!zlibApi.pack||!zlibApi.unpack){
+        cerr<<"Cannot load system zlib (libz.so). No files were changed.\n";
+        return 1;
+    }
     vector<string> args(argv+1,argv+argc);
     if(args.empty()){
         cout<<"Path to .paint file or directory: "<<flush;
