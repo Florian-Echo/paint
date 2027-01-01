@@ -7,6 +7,28 @@ C++17，SDL2，离线多图层绘画。SDL_ttf 可选，无法读取字体时使
 当前版本：**v0.6（CMake 独立编译）** · 工程存储版本：**PT3**。
 每次发布新版本时同步更新本节的版本号、目录结构、下载文件清单（注明新增或修改项）、安装与测试步骤以及工程格式升级方式。后文保留详细功能说明。
 
+### 最新实验：预编译 Paint（独立测试版 1）
+
+正式版 v0.6 不变。新实验将 PNG/IM1/PT3 编解码和动画数学模块预编译为 ARM64 静态库，将现有 CRC 模块预编译为动态库。首次运行时间和真机兼容性仍待验证。
+
+在 Cxxdroid 终端执行：
+
+```sh
+(
+set -e
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-prebuilt"
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-prebuilt"
+for f in CMakeLists.txt SHA256SUMS libpaint_core.a libpaint_codec.so paint.cpp hp1.hpp hp2.hpp hp3.hpp hp4.hpp hp5.hpp hp6.hpp hp7.hpp hp8.hpp hp9.hpp hp13.hpp hp16.hpp hp2.cpp hp3.cpp hp4.cpp hp6.cpp hp7.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp; do
+  curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/experiments/prebuilt_paint/$f" -o "$f.tmp"
+  if cmp -s "$f.tmp" "$f"; then rm "$f.tmp"; else mv "$f.tmp" "$f"; fi
+done
+sha256sum -c SHA256SUMS
+echo "PAINT PREBUILT DOWNLOAD OK"
+)
+```
+
+确认两项校验 OK 后，打开 `files/paint-prebuilt/` 的 CMake/SDL 图形工程并点击 Run。不要单独编译 paint.cpp。记录首次/再次 Run 时间、Files 的 Boot 和 Zlib；测试 PNG/PT3/IM1 保存打开和动画预览。作品独立存储于 `/sdcard/Download/paint/prebuilt-preview/`。参见 [独立预编译预览说明](experiments/prebuilt_paint/README.md)。
+
 ### 1. 获取最新版 README
 
 获取 README 仍可以保存到 Download；下方多文件项目将直接下载到 Cxxdroid 的 files/ 下，免去手动移动。此处从平时能看到 Download 的起始目录执行：
