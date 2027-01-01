@@ -4,10 +4,11 @@
 
 ## 1. 下载完整套件
 
-从平板终端平时能看到 Download 的起始目录执行：
+直接在 Cxxdroid 终端执行，下载至应用 files/ 下的独立子目录（不需要手动搬运）：
 
 ```sh
-mkdir -p Download/paint-environment && cd Download/paint-environment &&
+mkdir -p "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-environment" &&
+cd "/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-environment" &&
 mkdir -p build_test module_test gpu_test &&
 for f in README.md run_terminal.sh build_test/CMakeLists.txt build_test/main.cpp build_test/helper.cpp module_test/CMakeLists.txt module_test/probe.cpp module_test/module_test.cpp gpu_test/CMakeLists.txt gpu_test/gpu_test.cpp; do
   curl -fL "https://raw.githubusercontent.com/Florian-Echo/paint/main/tests/environment/$f" -o "$f.tmp" &&
@@ -15,11 +16,11 @@ for f in README.md run_terminal.sh build_test/CMakeLists.txt build_test/main.cpp
 done
 ```
 
-确认这 10 个文件齐全、没有 FAILED 后再继续。不要覆盖以前的 Paint 项目目录。每个子目录是独立的 CMake 工程。
+确认这 10 个文件齐全、没有 FAILED 后再继续。如果直接下载到 files/ 时提示权限错误，才使用之前的 Download 目录下载并通过 Cxxdroid 文件管理器复制。不要覆盖以前的 Paint 项目目录。每个子目录是独立的 CMake 工程。
 
 ## 2. 终端：构建缓存、动态模块和 CPU 性能
 
-下载完成后，在刚才的 `Download/paint-environment` 目录执行：
+下载完成后，在刚才的 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-environment` 目录执行（若以前下载到 Download，也可以继续在原目录执行，无需重复下载）：
 ```sh
 sh run_terminal.sh
 ```
@@ -35,11 +36,11 @@ sh run_terminal.sh "$TMPDIR"
 - 同一程序的 CPU_BLEND：四个 1024×1024 RGBA 层与合成缓冲合计约 20 MiB 像素内存，最多 8 轮或约 1 秒检查间隔；输出初始化、合成平均时间及校验和。
 - `module_test`：CMake 只构建自己的 libpaint_env_probe.so，通过 dlopen/dlsym 调用，返回 40，dlclose 后再打开一次。成功意味着可重新调用，并非内存映射已立即卸载的证明。不要给它提供第三方 .so 路径。
 
-结束后会输出 `REPORT_COPY ...Paint-env-terminal-*.txt`（优先保存在下载目录）或 `REPORT_PATH ...`。报告末尾 REPORT_COMPLETE 只代表记录结束，不代表测试全部通过。若命令被中断，原临时目录仍可查看。
+结束后会输出 `REPORT_COPY ...Paint-env-terminal-*.txt`（优先保存在套件目录）或 `REPORT_PATH ...`。报告末尾 REPORT_COMPLETE 只代表记录结束，不代表测试全部通过。若命令被中断，原临时目录仍可查看。
 
 ## 3. IDE：是否重用编译缓存
 
-终端测试不能代替 IDE 测试。把 `build_test` 的三个文件作为一个**全新的** Cxxdroid CMake 项目，在平板已验证的应用文件目录 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/` 下创建独立子目录 `paint-env-build/`，将三个文件置于同一层。不要覆盖原有 `paint/`。已确认主文件和引用文件同目录时可正常引用，也可以在 files/ 下创建新的子目录；CMake 项目在该位置的 IDE 构建行为仍待测试。用 IDE 的 CMake 构建/运行入口：
+终端测试不能代替 IDE 测试。若按本指南直接下载到 files/，`paint-environment/build_test/` 已包含三个文件，可直接作为新项目尝试，无需再搬运。若此前下载至 Download，则把 `build_test` 的三个文件作为一个**全新的** Cxxdroid CMake 项目，在平板已验证的应用文件目录 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/` 下创建独立子目录 `paint-env-build/`，将三个文件置于同一层。不要覆盖原有 `paint/`。已确认主文件和引用文件同目录时可正常引用，也可以在 files/ 下创建新的子目录；CMake 项目在该位置的 IDE 构建行为仍待测试。用 IDE 的 CMake 构建/运行入口：
 
 1. 首次运行，保存编译输出与耗时、BUILD_FIXTURE/CPU_BLEND。
 2. 不改变任何源码，再点一次运行，记录是否重新执行 clang++ -c、是否全部重新链接。
@@ -52,7 +53,7 @@ find . -type f \( -name 'main.cpp.o' -o -name 'helper.cpp.o' \) -exec stat -c '%
 
 ## 4. IDE：GPU 和纹理/图层性能
 
-把 `gpu_test/CMakeLists.txt` 和 `gpu_test/gpu_test.cpp` 作为另一个新 Cxxdroid CMake **图形**项目，放入 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-env-gpu/`（新建，两文件同目录）。如果 IDE 不识别该位置的 CMake 图形项目，请记录报错，或使用之前成功运行 HelloGLES 的项目创建方式新建实验目录，不要覆盖旧项目。用 CMake/SDL 图形运行入口启动（不要作为普通控制台单文件编译）。使用 SDL2 创建 ES 2.0 请求的 GL 上下文，不强制设备创建最高版本，记录实际返回 GL_VERSION、GLSL_VERSION、GL_VENDOR、GL_RENDERER、最大纹理尺寸；测试 2.0 着色器编译/链接、FBO、透明混合像素值及纹理上传后的读回值。最大尺寸只查询，不分配。
+若直接下载到 files/，可尝试在 `paint-environment/gpu_test/` 中直接运行 CMake 图形项目；否则把 `gpu_test/CMakeLists.txt` 和 `gpu_test/gpu_test.cpp` 作为另一个新 Cxxdroid CMake **图形**项目，放入 `/storage/emulated/0/Android/data/ru.iiec.cxxdroid/files/paint-env-gpu/`（新建，两文件同目录）。如果 IDE 不识别该位置的 CMake 图形项目，请记录报错，或使用之前成功运行 HelloGLES 的项目创建方式新建实验目录，不要覆盖旧项目。用 CMake/SDL 图形运行入口启动（不要作为普通控制台单文件编译）。使用 SDL2 创建 ES 2.0 请求的 GL 上下文，不强制设备创建最高版本，记录实际返回 GL_VERSION、GLSL_VERSION、GL_VENDOR、GL_RENDERER、最大纹理尺寸；测试 2.0 着色器编译/链接、FBO、透明混合像素值及纹理上传后的读回值。最大尺寸只查询，不分配。
 
 有界测试：FBO ≤512×512，上传纹理 ≤1024×1024，各最多 16 轮且每轮之间检查约 1 秒的时间预算和 SDL 退出事件；四层纯色透明四边形是合成能力的合成样例，不是正式画布的真实帧率。glFinish 同步测量，含驱动/CPU 开销；不承诺 GPU 调用本身有硬超时。主机纹理缓冲 ≤4 MiB（另有驱动分配）；不能据此推算最大可靠画布。测试完成自动关闭窗口并清理资源。
 
