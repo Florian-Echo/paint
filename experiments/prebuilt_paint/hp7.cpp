@@ -1,4 +1,7 @@
 #include "hp7.hpp"
+#ifdef PAINT_TEST_CENTER
+#include "test_center_ui.hpp"
+#endif
 #ifdef __ANDROID__
 #include <sys/stat.h>
 #endif
@@ -200,6 +203,10 @@ void App::render(){
             buttons.clear();
             rect({252,124,696,478},dark?0xff192236:0xffe7ecf5);
             btn(842,137,88,"Close",19);
+#ifdef PAINT_TEST_CENTER
+            if(menu==10)tc::renderPanel(*this);
+            else
+#endif
             if(menu==8)selectionPanel();
             else if(menu==9)brushPanel();
             else if(menu==5)layerMenu();
@@ -244,7 +251,12 @@ void App::render(){
                 btn(290,355,300,"Save image code",43);btn(610,355,300,"Open image code",44);
                 label({275,430,650,46},"Paint-"+to_string(slot)+".txt   /   change slot in Files",fg);
                 label({275,485,650,48},"For long codes, share the file instead.",fg);
+#ifdef PAINT_TEST_CENTER
+                btn(290,537,300,"Animation Preview",51);
+                btn(610,537,300,"Test Center",57);
+#else
                 btn(290,537,620,"Animation Preview",51);
+#endif
             }else{
                 label({275,244,650,64},(pendingAction>=34&&pendingAction<=36)||pendingAction==43?
                     "Overwrite this file?":"Replace the current drawing?",fg);
@@ -268,6 +280,9 @@ void App::autosave(){
 
 void App::action(int id,bool confirmed){
         if(busy())return;
+#ifdef PAINT_TEST_CENTER
+        if(id==57){menu=10;refresh=true;return;}
+#endif
         if(animationPreview){
             if(id==52||id==53){previewVariant=id-52;previewStarted=SDL_GetTicks();}
             else if(id==54)previewStarted=SDL_GetTicks();
@@ -365,6 +380,9 @@ void App::action(int id,bool confirmed){
     }
 
 void App::close(){
+#ifdef PAINT_TEST_CENTER
+        tc::shutdown();
+#endif
         finishTask(true);
         animationPreview=false; // normal exit still preserves pending edits
         release();autosave();

@@ -1,9 +1,19 @@
 // Paint loading/animation preview. Build the entire CMake project.
 #include "hp7.hpp"
 #include <chrono>
+#ifdef PAINT_TEST_CENTER
+#include "test_center.hpp"
+#endif
 namespace paint { void resetLoaderTexture(SDL_Renderer* renderer); }
 
 int main(int argc,char** argv){
+#ifdef PAINT_TEST_CENTER
+    // Headless fresh-process run: no SDL init, no window, prints the report
+    // and exits with the number of failing checks (0 on success).
+    for(int i=1;i<argc;i++)
+        if(std::string(argv[i])=="--test-center")
+            return paint::tc::runConsole();
+#endif
     using Clock=std::chrono::steady_clock;
     const auto began=Clock::now();
     auto ms=[&](){return std::chrono::duration<double,std::milli>(Clock::now()-began).count();};
@@ -37,6 +47,9 @@ int main(int argc,char** argv){
             return int(std::max(0.0,16.67-spent));
         };
         app.finishTask();
+#ifdef PAINT_TEST_CENTER
+        if(app.menu==10)app.refresh=true; // keep the dev panel live (progress/scroll)
+#endif
         if(app.busy()){
             // Only lifecycle events are handled while a worker reads the canvas.
             // No canvas/UI editing, no SDL renderer work on the worker.

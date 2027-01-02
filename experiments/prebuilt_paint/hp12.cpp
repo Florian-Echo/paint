@@ -1,4 +1,7 @@
 #include "hp7.hpp"
+#ifdef PAINT_TEST_CENTER
+#include "test_center_ui.hpp"
+#endif
 
 namespace paint {
 
@@ -26,6 +29,9 @@ void App::press(int x,int y){
             }
             else if(b.action==19&&menu==6)finishName(false);
             else if(b.action>=100)selectInk(b.bg);
+#ifdef PAINT_TEST_CENTER
+            else if(menu==10&&b.action>=60&&b.action<=99)tc::panelAction(*this,b.action);
+#endif
             else if(b.action>=60)paletteAction(b.action);
             else action(b.action);
             return;

@@ -13,6 +13,14 @@ set(PAINT_SOURCES
     paint.cpp hp2.cpp hp3.cpp hp4.cpp hp5.cpp hp6.cpp
     hp7.cpp hp9.cpp hp10.cpp hp11.cpp hp12.cpp hp13.cpp hp14.cpp hp15.cpp)
 list(REMOVE_ITEM PAINT_SOURCES hp5.cpp)
+# Development-only in-app Test Center. Default OFF: the production build
+# contains no test implementation, entrance, or fixtures.
+option(PAINT_ENABLE_TEST_CENTER "Build the development in-app Test Center" OFF)
+set(PAINT_TEST_BUILD_ID "" CACHE STRING
+    "Explicit Test Center build/report id (short ASCII, no paths/credentials); empty derives from git")
+if(PAINT_ENABLE_TEST_CENTER)
+    list(APPEND PAINT_SOURCES test_center.cpp test_center_ui.cpp)
+endif()
 option(PAINT_USE_PREBUILT "Use Android ARM64 prebuilt archive and CRC module" ON)
 if(PAINT_USE_PREBUILT)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libpaint_core.a")
@@ -30,6 +38,43 @@ add_executable(PaintPrebuiltPreview ${PAINT_SOURCES})
 # needs the source directory on its include path to resolve "hpN.hpp" from it.
 # Without this, PAINT_PCH_MODE=PROJECT fails to find the project headers.
 target_include_directories(PaintPrebuiltPreview PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+if(PAINT_ENABLE_TEST_CENTER)
+    # Build/report identifier. Prefer the explicit integrator-provided id;
+    # otherwise derive a short git HEAD only when it is a valid hex hash and
+    # the tree is clean (a modified checkout gets a -dirty suffix rather than
+    # claiming a clean commit identity). Never record paths or credentials.
+    set(PAINT_TEST_GIT_HEAD "")
+    if(NOT PAINT_TEST_BUILD_ID STREQUAL "")
+        set(PAINT_TEST_GIT_HEAD "${PAINT_TEST_BUILD_ID}")
+    else()
+        find_package(Git QUIET)
+        if(GIT_FOUND)
+            execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                OUTPUT_VARIABLE _PAINT_GIT_HEAD
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET RESULT_VARIABLE _PAINT_GIT_RC)
+            if(_PAINT_GIT_RC EQUAL 0 AND _PAINT_GIT_HEAD MATCHES "^[0-9a-fA-F]+$")
+                set(PAINT_TEST_GIT_HEAD "${_PAINT_GIT_HEAD}")
+                execute_process(COMMAND ${GIT_EXECUTABLE} status --porcelain
+                    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                    OUTPUT_VARIABLE _PAINT_GIT_STATUS
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET RESULT_VARIABLE _PAINT_GIT_STATUS_RC)
+                if(NOT _PAINT_GIT_STATUS_RC EQUAL 0 OR NOT _PAINT_GIT_STATUS STREQUAL "")
+                    set(PAINT_TEST_GIT_HEAD "${PAINT_TEST_GIT_HEAD}-dirty")
+                endif()
+            endif()
+        endif()
+    endif()
+    if(PAINT_TEST_GIT_HEAD STREQUAL "")
+        set(PAINT_TEST_GIT_HEAD "unknown")
+    endif()
+    target_compile_definitions(PaintPrebuiltPreview PRIVATE
+        PAINT_TEST_CENTER=1
+        PAINT_TEST_GIT_HEAD="${PAINT_TEST_GIT_HEAD}")
+    message(STATUS "Paint: Test Center enabled (PAINT_ENABLE_TEST_CENTER=ON, build ${PAINT_TEST_GIT_HEAD})")
+endif()
 if(PAINT_USE_PREBUILT)
     target_link_libraries(PaintPrebuiltPreview PRIVATE paint_core ${CMAKE_DL_LIBS})
 endif()
